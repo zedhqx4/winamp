@@ -24,5 +24,16 @@ jobs:
         run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build/qt --parallel
+      - name: Smoke launch (offscreen)
+        shell: bash
+        run: |
+          set +e
+          QT_QPA_PLATFORM=offscreen timeout 3s ./build/qt/linamp
+          result=$?
+          set -e
+          if [ "$result" -ne 124 ]; then
+            echo "Unexpected application exit code: $result"
+            exit "$result"
+          fi
       - name: Test
         run: ctest --test-dir build/qt --output-on-failure
