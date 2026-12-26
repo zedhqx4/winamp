@@ -61,6 +61,8 @@ if(BUILD_TESTING)
         src/qtmultimediabackend.cpp
     )
 
+    target_include_directories(linamp_tests PRIVATE src)
+
     target_link_libraries(linamp_tests PRIVATE
         Qt6::Test
         Qt6::Multimedia
