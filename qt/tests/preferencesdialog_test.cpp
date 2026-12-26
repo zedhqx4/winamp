@@ -1,0 +1,169 @@
+#include "audioengine.h"
+#include "preferencesdialog.h"
+#include "playbackbackend.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QKeySequenceEdit>
+#include <QLabel>
+#include <QListWidget>
+#include <QSettings>
+#include <QKeySequence>
+#include <QPushButton>
+#include <QSlider>
+#include <QSignalSpy>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTest>
+
+#include <memory>
+
+class FakePreferencesBackend final : public PlaybackBackend
+{
+    Q_OBJECT
+
+public:
+    void setSource(const QUrl &) override {}
+    void play() override { m_state = State::Playing; }
+    void pause() override { m_state = State::Paused; }
+    void stop() override { m_state = State::Stopped; }
+    void seek(qint64 position) override { m_position = position; }
+    void setVolume(float volume) override { m_volume = volume; }
+    void setEqualizerSettings(const EqualizerSettings &settings) override
+    {
+        m_equalizer = settings;
+    }
+    EqualizerSettings equalizerSettings() const override { return m_equalizer; }
+    QByteArray outputDeviceId() const override { return m_outputDevice; }
+    void setOutputDeviceId(const QByteArray &id) override { m_outputDevice = id; }
+    int outputBufferMs() const override { return m_bufferMs; }
+    void setOutputBufferMs(int durationMs) override
+    {
+        m_bufferMs = qBound(50, durationMs, 1000);
+    }
+    State state() const override { return m_state; }
+    qint64 position() const override { return m_position; }
+    qint64 duration() const override { return -1; }
+    TrackMetadata metadata() const override { return {}; }
+
+private:
+    State m_state = State::Stopped;
+    qint64 m_position = 0;
+    float m_volume = 1.0f;
+    int m_bufferMs = 125;
+    QByteArray m_outputDevice;
+    EqualizerSettings m_equalizer;
+};
+
+class PreferencesDialogTest final : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void initTestCase()
+    {
+        QCoreApplication::setOrganizationName(QStringLiteral("LinampTestSuite"));
+        QCoreApplication::setApplicationName(QStringLiteral("LinampPreferences"));
+    }
+
+    void init()
+    {
+        QSettings().clear();
+    }
+
+    void createsAllPreferenceCategories()
+    {
+        AudioEngine engine(std::make_unique<FakePreferencesBackend>());
+        PreferencesDialog dialog(&engine);
+
+        auto *categories = dialog.findChild<QListWidget *>(
+            QStringLiteral("preferencesCategories"));
+        auto *pages = dialog.findChild<QStackedWidget *>(
+            QStringLiteral("preferencesPages"));
+        QVERIFY(categories);
+        QVERIFY(pages);
+        QCOMPARE(categories->count(), 7);
+        QCOMPARE(pages->count(), 7);
+        QVERIFY(dialog.findChild<QComboBox *>(QStringLiteral("audioOutputDevice")));
+        QVERIFY(dialog.findChild<QSpinBox *>(QStringLiteral("audioBufferDuration")));
+        QVERIFY(dialog.findChild<QListWidget *>(QStringLiteral("libraryFolders")));
+    }
+
+    void persistsAudioAndLibraryPreferences()
+    {
+        AudioEngine engine(std::make_unique<FakePreferencesBackend>());
+        PreferencesDialog dialog(&engine);
+
+        auto *buffer = dialog.findChild<QSpinBox *>(
+            QStringLiteral("audioBufferDuration"));
+        auto *startupVolume = dialog.findChild<QSlider *>(
+            QStringLiteral("startupVolume"));
+        auto *autoAddFolders = dialog.findChild<QCheckBox *>(
+            QStringLiteral("autoAddLibraryFolders"));
+        QVERIFY(buffer);
+        QVERIFY(startupVolume);
+        QVERIFY(autoAddFolders);
+
+        buffer->setValue(275);
+        QVERIFY(QMetaObject::invokeMethod(buffer, "editingFinished",
+                                          Qt::DirectConnection));
+        QCOMPARE(engine.outputBufferMs(), 275);
+
+        startupVolume->setValue(58);
+        QCOMPARE(QSettings().value(QStringLiteral("playback/startupVolume")).toInt(), 58);
+
+        autoAddFolders->setChecked(true);
+        QVERIFY(QSettings().value(QStringLiteral("library/autoAddFolders")).toBool());
+    }
+
+    void editsShortcutsAndRejectsDuplicates()
+    {
+        AudioEngine engine(std::make_unique<FakePreferencesBackend>());
+        PreferencesDialog dialog(&engine);
+        QSignalSpy changed(&dialog, &PreferencesDialog::keyboardShortcutsChanged);
+        QVERIFY(changed.isValid());
+
+        auto *play = dialog.findChild<QKeySequenceEdit *>(
+            QStringLiteral("shortcut_playPause"));
+        auto *stop = dialog.findChild<QKeySequenceEdit *>(
+            QStringLiteral("shortcut_stop"));
+        auto *status = dialog.findChild<QLabel *>(
+            QStringLiteral("shortcutStatus"));
+        QVERIFY(play);
+        QVERIFY(stop);
+        QVERIFY(status);
+
+        play->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        QCOMPARE(QSettings().value(QStringLiteral("shortcuts/playPause")).toString(),
+                 QStringLiteral("Ctrl+Alt+P"));
+        QVERIFY(changed.count() >= 1);
+
+        const QKeySequence originalStop = stop->keySequence();
+        stop->setKeySequence(QKeySequence(QStringLiteral("Ctrl+P")));
+        QCOMPARE(stop->keySequence(), originalStop);
+        QVERIFY(status->text().contains(QStringLiteral("already assigned")));
+    }
+
+    void restoreDefaultsResetsPreferences()
+    {
+        AudioEngine engine(std::make_unique<FakePreferencesBackend>());
+        PreferencesDialog dialog(&engine);
+        auto *play = dialog.findChild<QKeySequenceEdit *>(
+            QStringLiteral("shortcut_playPause"));
+        auto *defaults = dialog.findChild<QPushButton *>(
+            QStringLiteral("restoreDefaultsButton"));
+        QVERIFY(play);
+        QVERIFY(defaults);
+
+        play->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        defaults->click();
+        QCOMPARE(play->keySequence(), QKeySequence(Qt::Key_Space));
+        QCOMPARE(QSettings().value(QStringLiteral("shortcuts/playPause")).toString(),
+                 QStringLiteral("Space"));
+        QCOMPARE(engine.outputBufferMs(), 125);
+    }
+};
+
+QTEST_MAIN(PreferencesDialogTest)
+#include "preferencesdialog_test.moc"

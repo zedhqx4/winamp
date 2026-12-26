@@ -66,9 +66,11 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
     auto *root = new QVBoxLayout(this);
     auto *content = new QHBoxLayout;
     m_categories = new QListWidget(this);
+    m_categories->setObjectName(QStringLiteral("preferencesCategories"));
     m_categories->setFixedWidth(155);
     m_categories->setSpacing(2);
     m_pages = new QStackedWidget(this);
+    m_pages->setObjectName(QStringLiteral("preferencesPages"));
     content->addWidget(m_categories);
     content->addWidget(m_pages, 1);
     root->addLayout(content, 1);
@@ -90,6 +92,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         auto *groupLayout = new QVBoxLayout(group);
         m_restoreSession = new QCheckBox(
             QStringLiteral("Restore the previous playlist and playback settings on startup"), group);
+        m_restoreSession->setObjectName(QStringLiteral("restoreSession"));
         m_restoreSession->setChecked(settings.value(
             QStringLiteral("general/restoreLastSession"), true).toBool());
         groupLayout->addWidget(m_restoreSession);
@@ -115,6 +118,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         form->setColumnStretch(1, 1);
         form->addWidget(new QLabel(QStringLiteral("Output device"), page), 0, 0);
         m_outputDevice = new QComboBox(page);
+        m_outputDevice->setObjectName(QStringLiteral("audioOutputDevice"));
         m_outputDevice->addItem(QStringLiteral("System default"), QByteArray());
         const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
         for (const QAudioDevice &device : devices)
@@ -136,6 +140,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         auto *bufferLayout = new QHBoxLayout(bufferRow);
         bufferLayout->setContentsMargins(0, 0, 0, 0);
         m_bufferDuration = new QSpinBox(bufferRow);
+        m_bufferDuration->setObjectName(QStringLiteral("audioBufferDuration"));
         m_bufferDuration->setRange(50, 1000);
         m_bufferDuration->setSingleStep(25);
         m_bufferDuration->setSuffix(QStringLiteral(" ms"));
@@ -170,6 +175,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         auto *group = new QGroupBox(QStringLiteral("Startup volume"), page);
         auto *groupLayout = new QHBoxLayout(group);
         m_startupVolume = new QSlider(Qt::Horizontal, group);
+        m_startupVolume->setObjectName(QStringLiteral("startupVolume"));
         m_startupVolume->setRange(0, 100);
         m_startupVolume->setValue(settings.value(QStringLiteral("playback/startupVolume"), 70).toInt());
         m_startupVolumeValue = new QLabel(group);
@@ -199,10 +205,12 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         auto *groupLayout = new QVBoxLayout(group);
         m_autoAddLibraryFolders = new QCheckBox(
             QStringLiteral("Automatically add these folders to the playlist on startup"), group);
+        m_autoAddLibraryFolders->setObjectName(QStringLiteral("autoAddLibraryFolders"));
         m_autoAddLibraryFolders->setChecked(settings.value(
             QStringLiteral("library/autoAddFolders"), false).toBool());
         groupLayout->addWidget(m_autoAddLibraryFolders);
         m_libraryFolders = new QListWidget(group);
+        m_libraryFolders->setObjectName(QStringLiteral("libraryFolders"));
         m_libraryFolders->addItems(settings.value(
             QStringLiteral("library/folders")).toStringList());
         groupLayout->addWidget(m_libraryFolders, 1);
@@ -270,9 +278,11 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         auto *group = new QGroupBox(QStringLiteral("Main window"), page);
         auto *groupLayout = new QVBoxLayout(group);
         m_showSpectrum = new QCheckBox(QStringLiteral("Show spectrum visualizer on startup"), group);
+        m_showSpectrum->setObjectName(QStringLiteral("showSpectrumOnStartup"));
         m_showSpectrum->setChecked(settings.value(
             QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
         m_showTrackDetails = new QCheckBox(QStringLiteral("Show technical track information"), group);
+        m_showTrackDetails->setObjectName(QStringLiteral("showTrackDetails"));
         m_showTrackDetails->setChecked(settings.value(
             QStringLiteral("interface/showTrackDetails"), true).toBool());
         groupLayout->addWidget(m_showSpectrum);
@@ -340,6 +350,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
                 QStringLiteral("shortcuts/") + id, fallback).toString();
             auto *editor = new QKeySequenceEdit(
                 QKeySequence::fromString(stored, QKeySequence::PortableText), table);
+            editor->setObjectName(QStringLiteral("shortcut_") + id);
             editor->setProperty("defaultShortcut", fallback);
             table->setCellWidget(row, 1, editor);
             m_shortcutEditors.push_back(editor);
@@ -375,6 +386,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         table->verticalHeader()->hide();
         layout->addWidget(table);
         m_shortcutStatus = new QLabel(page);
+        m_shortcutStatus->setObjectName(QStringLiteral("shortcutStatus"));
         m_shortcutStatus->setWordWrap(true);
         layout->addWidget(m_shortcutStatus);
         layout->addStretch();
@@ -396,6 +408,7 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
     auto *defaults = new QPushButton(QStringLiteral("Restore defaults"), this);
+    defaults->setObjectName(QStringLiteral("restoreDefaultsButton"));
     buttons->addButton(defaults, QDialogButtonBox::ResetRole);
     root->addWidget(buttons);
     connect(defaults, &QPushButton::clicked, this, &PreferencesDialog::restoreDefaults);

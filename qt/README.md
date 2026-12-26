@@ -21,13 +21,14 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.
 - Managed library-folder list with optional recursive add-to-playlist on startup and a manual scan action.
 - Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.
-- Main menus for File, Edit, Playback, View and Help, plus playlist context actions and keyboard-shortcut reference.
+- Main menus for File, Edit, Playback, View and Help, plus playlist context actions.
+- Editable keyboard shortcuts with persistent settings, live application and duplicate-combination prevention.
 - Shuffle and repeat off / all / one.
 - Track metadata: title, artist, album, album artist, genre, date, track/disc numbers, codec, container, bitrate, sample rate, channels and bit depth.
 - Track title falls back to the playlist name or file name; resolved titles are retained when saving M3U.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
-- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, equalizer bypass/boost/clamping, FFT tone detection, WAV decoding, PCM resampling and decoder seeking.
+- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, equalizer bypass/boost/clamping, FFT tone detection, WAV decoding, PCM resampling, decoder seeking and Preferences UI behavior.
 - CI smoke-launches the desktop window with Qt's offscreen platform plugin.
 - Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected), Alt+Up/Down (reorder).
 
@@ -61,4 +62,4 @@ windeployqt dist/linamp/bin/linamp.exe
 
 ## Not implemented yet
 
-Classic Winamp input/output plug-ins, third-party DSP plug-in hosting, Winamp skins, the original Winamp playback graph, media-library scanning and advanced metadata editing still need explicit cross-platform ports.
+Classic Winamp input/output plug-ins, third-party DSP plug-in hosting, Winamp skins, the original Winamp playback graph, persistent library database/indexing/file watching, ReplayGain/crossfade and advanced metadata editing still need explicit implementation or cross-platform ports. The current folder list only performs recursive folder-to-playlist scans; it is not a full media-library database.

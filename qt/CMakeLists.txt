@@ -188,4 +188,34 @@ if(BUILD_TESTING)
     )
 
     add_test(NAME audioengine COMMAND linamp_tests)
+
+    qt_add_executable(linamp_preferences_tests
+        tests/preferencesdialog_test.cpp
+        src/playbackbackend.h
+        src/trackmetadata.h
+        src/pcmequalizer.h
+        src/pcmequalizer.cpp
+        src/preferencesdialog.h
+        src/preferencesdialog.cpp
+        src/spectrumanalyzer.h
+        src/spectrumanalyzer.cpp
+        src/audioengine.h
+        src/audioengine.cpp
+        src/ffmpegdecoder.h
+        src/ffmpegdecoder.cpp
+        src/ffmpegplaybackbackend.h
+        src/ffmpegplaybackbackend.cpp
+    )
+
+    target_include_directories(linamp_preferences_tests PRIVATE src)
+    target_link_libraries(linamp_preferences_tests PRIVATE
+        Qt6::Test
+        Qt6::Widgets
+        Qt6::Multimedia
+        Threads::Threads
+        ${LINAMP_FFMPEG_TARGET}
+    )
+    add_test(NAME preferencesdialog COMMAND linamp_preferences_tests)
+    set_tests_properties(preferencesdialog PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
