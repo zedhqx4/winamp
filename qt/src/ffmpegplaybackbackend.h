@@ -36,7 +36,7 @@ protected:
     qint64 writeData(const char *data, qint64 size) override;
 
 private:
-    static constexpr qsizetype MaximumBufferedBytes = 2 * 1024 * 1024;
+    static constexpr qsizetype MaximumBufferedBytes = 256 * 1024;
 
     mutable QMutex m_mutex;
     QWaitCondition m_spaceAvailable;

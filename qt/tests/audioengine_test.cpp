@@ -1,5 +1,6 @@
 #include "audioengine.h"
 #include "ffmpegdecoder.h"
+#include "ffmpegplaybackbackend.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -275,6 +276,26 @@ private slots:
         QVERIFY(!engine.removeTrack(8));
     }
 
+
+
+    void pcmRingBufferTransfersAndRejectsStaleFrames()
+    {
+        PcmBufferDevice device;
+        std::atomic_bool stopRequested{false};
+        std::atomic_bool paused{false};
+        std::atomic_uint64_t generation{7};
+
+        const QByteArray source = QByteArray::fromHex(
+            QByteArrayLiteral("00112233445566778899aabbccddeeff"));
+        QVERIFY(device.writePcm(source, stopRequested, paused, generation, 7));
+        QCOMPARE(device.bytesAvailable(), qint64(source.size()));
+        QCOMPARE(device.read(source.size()), source);
+        QCOMPARE(device.bytesAvailable(), qint64(0));
+
+        generation.fetch_add(1, std::memory_order_relaxed);
+        QVERIFY(!device.writePcm(source, stopRequested, paused, generation, 7));
+        QCOMPARE(device.bytesAvailable(), qint64(0));
+    }
 
     void decodesWavToPcmWithResampling()
     {

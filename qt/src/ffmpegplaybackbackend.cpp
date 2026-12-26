@@ -101,6 +101,8 @@ bool PcmBufferDevice::writePcm(const QByteArray &pcm,
         }
 
         m_mutex.unlock();
+        if (amount > 0)
+            emit readyRead();
     }
 
     return true;
@@ -153,7 +155,7 @@ FfmpegPlaybackBackend::FfmpegPlaybackBackend(QObject *parent)
             m_bytesPerFrame = m_outputFormat.channelCount()
                 * av_get_bytes_per_sample(sampleFormat);
             m_bytesPerSecond = m_bytesPerFrame * m_outputFormat.sampleRate();
-            m_sink->setBufferSize(std::max(m_bytesPerSecond / 4, m_bytesPerFrame * 256));
+            m_sink->setBufferSize(std::max(m_bytesPerSecond / 8, m_bytesPerFrame * 256));
             m_sink->setVolume(m_volume);
         }
     }
@@ -488,7 +490,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
     m_durationMs.store(durationMs, std::memory_order_relaxed);
     emit metadataChanged(title);
     emit durationChanged(durationMs);
-    QMetaObject::invokeMethod(this, "startOutput", Qt::QueuedConnection);
+    bool outputStartQueued = false;
 
     for (;;) {
         if (m_stopRequested.load(std::memory_order_relaxed))
@@ -528,6 +530,10 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
             if (m_bytesPerFrame > 0)
                 m_framesDecoded.fetch_add(pcm.size() / m_bytesPerFrame,
                                           std::memory_order_relaxed);
+            if (!outputStartQueued) {
+                outputStartQueued = true;
+                QMetaObject::invokeMethod(this, "startOutput", Qt::QueuedConnection);
+            }
             continue;
         }
 
