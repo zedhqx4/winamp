@@ -181,7 +181,13 @@ private:
         qToLittleEndian(listSize,
                         reinterpret_cast<uchar *>(listChunk.data() + listHeaderOffset));
         listChunk.append(info);
+
+        const QByteArray dataHeader = wave.mid(36, 8);
+        const QByteArray audioData = wave.mid(44);
+        wave = wave.left(36);
         wave.append(listChunk);
+        wave.append(dataHeader);
+        wave.append(audioData);
         writeU32(4, static_cast<quint32>(wave.size() - 8));
 
         QFile file(path);
