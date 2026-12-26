@@ -517,6 +517,8 @@ void MainWindow::openEqualizer()
 void MainWindow::openPreferences()
 {
     PreferencesDialog dialog(&m_engine, this);
+    connect(&dialog, &PreferencesDialog::volumeLevelChanged,
+            m_volumeSlider, &QSlider::setValue);
     connect(&dialog, &PreferencesDialog::keyboardShortcutsChanged,
             this, &MainWindow::applyKeyboardShortcuts);
     connect(&dialog, &PreferencesDialog::interfaceOptionsChanged,

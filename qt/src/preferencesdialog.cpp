@@ -426,6 +426,8 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
 
 void PreferencesDialog::restoreDefaults()
 {
+    QSettings settings;
+
     if (m_restoreSession)
         m_restoreSession->setChecked(true);
     if (m_outputDevice)
@@ -441,24 +443,40 @@ void PreferencesDialog::restoreDefaults()
         m_showSpectrum->setChecked(false);
     if (m_showTrackDetails)
         m_showTrackDetails->setChecked(true);
-    if (m_engine)
-        m_engine->setEqualizerSettings(EqualizerSettings{});
-    if (m_startupVolume)
-        QSettings().setValue(QStringLiteral("playback/startupVolume"), 70);
     if (m_autoAddLibraryFolders)
         m_autoAddLibraryFolders->setChecked(false);
     if (m_libraryFolders) {
         m_libraryFolders->clear();
-        QSettings().setValue(QStringLiteral("library/folders"), QStringList{});
+        settings.setValue(QStringLiteral("library/folders"), QStringList{});
     }
+
+    if (m_engine) {
+        m_engine->setEqualizerSettings(EqualizerSettings{});
+        m_engine->setShuffleEnabled(false);
+        m_engine->setRepeatMode(AudioEngine::RepeatMode::Off);
+        m_engine->setVolume(0.70f);
+    }
+
+    settings.setValue(QStringLiteral("playback/startupVolume"), 70);
+    settings.setValue(QStringLiteral("volume"), 70);
+    settings.setValue(QStringLiteral("shuffle"), false);
+    settings.setValue(QStringLiteral("repeat"), 0);
+    settings.setValue(QStringLiteral("equalizer/enabled"), false);
+    settings.setValue(QStringLiteral("equalizer/preamp"), 0.0);
+    for (int i = 0; i < EqualizerSettings::BandCount; ++i) {
+        settings.setValue(QStringLiteral("equalizer/band%1").arg(i), 0.0);
+    }
+
     for (int i = 0; i < m_shortcutEditors.size(); ++i) {
         const QString id = m_shortcutIds.value(i);
         const QString fallback = m_shortcutEditors.at(i)->property("defaultShortcut").toString();
         m_shortcutEditors.at(i)->setKeySequence(
             QKeySequence::fromString(fallback, QKeySequence::PortableText));
-        QSettings().setValue(QStringLiteral("shortcuts/") + id, fallback);
+        settings.setValue(QStringLiteral("shortcuts/") + id, fallback);
     }
     if (m_shortcutStatus)
         m_shortcutStatus->clear();
+
+    emit volumeLevelChanged(70);
     emit keyboardShortcutsChanged();
 }

@@ -23,6 +23,7 @@ public:
 
 signals:
     void keyboardShortcutsChanged();
+    void volumeLevelChanged(int volume);
     void interfaceOptionsChanged(bool showSpectrum, bool showTrackDetails);
 
 private:

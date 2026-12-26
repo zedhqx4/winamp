@@ -165,11 +165,17 @@ private slots:
         QVERIFY(defaults);
 
         play->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
+        QSignalSpy volumeChanged(&dialog, &PreferencesDialog::volumeLevelChanged);
+        QVERIFY(volumeChanged.isValid());
         defaults->click();
         QCOMPARE(play->keySequence(), QKeySequence(Qt::Key_Space));
         QCOMPARE(QSettings().value(QStringLiteral("shortcuts/playPause")).toString(),
                  QStringLiteral("Space"));
         QCOMPARE(engine.outputBufferMs(), 125);
+        QCOMPARE(QSettings().value(QStringLiteral("volume")).toInt(), 70);
+        QCOMPARE(QSettings().value(QStringLiteral("shuffle")).toBool(), false);
+        QCOMPARE(QSettings().value(QStringLiteral("repeat")).toInt(), 0);
+        QCOMPARE(volumeChanged.count(), 1);
     }
 };
 
