@@ -29,7 +29,7 @@ The UI and playlist logic do not depend on Qt Multimedia. A future decoder/outpu
 
 ## Build
 
-Requirements: CMake 3.21+, a C++17 compiler, Qt 6.4+ with the Widgets, Multimedia and Test modules, FFmpeg development libraries (libavformat, libavcodec, libavutil and libswresample), and pkg-config.
+Requirements: CMake 3.21+, a C++17 compiler, Qt 6.4+ with the Widgets, Multimedia and Test modules, and FFmpeg development libraries (libavformat, libavcodec, libavutil and libswresample). `pkg-config` is optional when FFmpeg is available through standard CMake search paths or `FFMPEG_ROOT`.
 
 ```sh
 cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
@@ -42,4 +42,4 @@ On Arch Linux, install `cmake`, `pkgconf`, `ffmpeg`, `qt6-base` and `qt6-multime
 
 ## Not implemented yet
 
-Classic Winamp input/DSP/output plug-ins, Winamp skins, the original Winamp playback graph, media-library scanning and advanced metadata editing still need explicit cross-platform ports.
+Classic Winamp input/output plug-ins, third-party DSP plug-in hosting, Winamp skins, the original Winamp playback graph, media-library scanning and advanced metadata editing still need explicit cross-platform ports.

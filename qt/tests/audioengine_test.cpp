@@ -450,6 +450,13 @@ private slots:
         QSignalSpy endSpy(&backend, &PlaybackBackend::endOfMedia);
         QSignalSpy errorSpy(&backend, &PlaybackBackend::errorOccurred);
 
+        EqualizerSettings equalizer;
+        equalizer.enabled = true;
+        equalizer.preampDb = -2.0f;
+        equalizer.bandsDb[5] = 3.0f;
+        backend.setEqualizerSettings(equalizer);
+        QCOMPARE(backend.equalizerSettings(), equalizer);
+
         backend.setSource(QUrl::fromLocalFile(path));
         backend.play();
 
