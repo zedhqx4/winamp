@@ -17,7 +17,7 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Play, pause, stop, previous, next, seek and volume.
 - Ten-band graphic equalizer (31 Hz to 16 kHz), preamp and live adjustment.
 - Optional 32-band logarithmic spectrum visualizer, computed from post-EQ PCM.
-- Equalizer settings persisted between sessions.\n- Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.\n- Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.\n- Main menus for File, Edit, Playback, View and Help, plus playlist context actions and keyboard-shortcut reference.
+- Equalizer settings persisted between sessions.\n- Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.\n- Managed library-folder list with optional recursive add-to-playlist on startup and a manual scan action.\n- Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.\n- Main menus for File, Edit, Playback, View and Help, plus playlist context actions and keyboard-shortcut reference.
 - Shuffle and repeat off / all / one.
 - Track metadata: title, artist, album, album artist, genre, date, track/disc numbers, codec, container, bitrate, sample rate, channels and bit depth.
 - Track title falls back to the playlist name or file name; resolved titles are retained when saving M3U.

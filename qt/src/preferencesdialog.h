@@ -34,4 +34,6 @@ private:
     QCheckBox *m_restoreSession = nullptr;
     QCheckBox *m_showSpectrum = nullptr;
     QCheckBox *m_showTrackDetails = nullptr;
+    QListWidget *m_libraryFolders = nullptr;
+    QCheckBox *m_autoAddLibraryFolders = nullptr;
 };

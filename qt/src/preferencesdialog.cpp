@@ -7,6 +7,9 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QGridLayout>
 #include <QGroupBox>
@@ -186,12 +189,76 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
     }
 
     // Library
-    m_pages->addWidget(makeInfoPage(
-        QStringLiteral("Music library"),
-        QStringLiteral("The current Linamp build can recursively add a folder to the active playlist "
-                       "using File → Add folder. A persistent library database, watched folders, "
-                       "automatic rescanning and smart playlists are not implemented yet."),
-        this));
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        auto *group = new QGroupBox(QStringLiteral("Library folders"), page);
+        auto *groupLayout = new QVBoxLayout(group);
+        m_autoAddLibraryFolders = new QCheckBox(
+            QStringLiteral("Automatically add these folders to the playlist on startup"), group);
+        m_autoAddLibraryFolders->setChecked(settings.value(
+            QStringLiteral("library/autoAddFolders"), false).toBool());
+        groupLayout->addWidget(m_autoAddLibraryFolders);
+        m_libraryFolders = new QListWidget(group);
+        m_libraryFolders->addItems(settings.value(
+            QStringLiteral("library/folders")).toStringList());
+        groupLayout->addWidget(m_libraryFolders, 1);
+
+        auto *folderButtons = new QHBoxLayout;
+        auto *addFolderButton = new QPushButton(QStringLiteral("Add folder…"), group);
+        auto *removeFolderButton = new QPushButton(QStringLiteral("Remove"), group);
+        auto *scanNowButton = new QPushButton(QStringLiteral("Add to playlist now"), group);
+        folderButtons->addWidget(addFolderButton);
+        folderButtons->addWidget(removeFolderButton);
+        folderButtons->addStretch();
+        folderButtons->addWidget(scanNowButton);
+        groupLayout->addLayout(folderButtons);
+        layout->addWidget(group);
+        layout->addWidget(description(
+            QStringLiteral("Folders are scanned recursively for supported audio files. "
+                           "This is a lightweight folder list, not yet a database with file watching, "
+                           "tag indexing or smart playlists."),
+            page));
+        m_pages->addWidget(page);
+
+        auto saveFolders = [this] {
+            QStringList folders;
+            for (int row = 0; row < m_libraryFolders->count(); ++row)
+                folders.push_back(m_libraryFolders->item(row)->text());
+            QSettings().setValue(QStringLiteral("library/folders"), folders);
+        };
+        connect(m_autoAddLibraryFolders, &QCheckBox::toggled, this, [](bool enabled) {
+            QSettings().setValue(QStringLiteral("library/autoAddFolders"), enabled);
+        });
+        connect(addFolderButton, &QPushButton::clicked, this, [this, saveFolders] {
+            const QString selected = QFileDialog::getExistingDirectory(
+                this, QStringLiteral("Add library folder"));
+            if (selected.isEmpty())
+                return;
+            const QFileInfo info(selected);
+            const QString canonical = info.canonicalFilePath().isEmpty()
+                ? info.absoluteFilePath() : info.canonicalFilePath();
+            for (int row = 0; row < m_libraryFolders->count(); ++row) {
+                if (m_libraryFolders->item(row)->text() == canonical)
+                    return;
+            }
+            m_libraryFolders->addItem(canonical);
+            saveFolders();
+        });
+        connect(removeFolderButton, &QPushButton::clicked, this, [this, saveFolders] {
+            delete m_libraryFolders->takeItem(m_libraryFolders->currentRow());
+            saveFolders();
+        });
+        connect(scanNowButton, &QPushButton::clicked, this, [this] {
+            if (!m_engine)
+                return;
+            for (int row = 0; row < m_libraryFolders->count(); ++row) {
+                const QString path = m_libraryFolders->item(row)->text();
+                if (QDir(path).exists())
+                    m_engine->addFolder(path);
+            }
+        });
+    }
 
     // Interface
     {
@@ -301,4 +368,10 @@ void PreferencesDialog::restoreDefaults()
         m_engine->setEqualizerSettings(EqualizerSettings{});
     if (m_startupVolume)
         QSettings().setValue(QStringLiteral("playback/startupVolume"), 70);
+    if (m_autoAddLibraryFolders)
+        m_autoAddLibraryFolders->setChecked(false);
+    if (m_libraryFolders) {
+        m_libraryFolders->clear();
+        QSettings().setValue(QStringLiteral("library/folders"), QStringList{});
+    }
 }

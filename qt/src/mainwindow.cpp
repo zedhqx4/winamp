@@ -390,6 +390,15 @@ void MainWindow::restoreSession()
     m_engine.setEqualizerSettings(equalizer);
     m_engine.setVolume(m_volumeSlider->value() / 100.0f);
 
+    if (settings.value(QStringLiteral("library/autoAddFolders"), false).toBool()) {
+        const QStringList libraryFolders = settings.value(
+            QStringLiteral("library/folders")).toStringList();
+        for (const QString &folder : libraryFolders) {
+            if (QDir(folder).exists())
+                m_engine.addFolder(folder);
+        }
+    }
+
     m_spectrumWidget->setVisible(settings.value(
         QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
     m_trackDetailsLabel->setVisible(settings.value(
