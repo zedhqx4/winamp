@@ -1,12 +1,15 @@
 #pragma once
 
 #include <QDialog>
+#include <QList>
+#include <QStringList>
 
 class AudioEngine;
 class QCheckBox;
 class QComboBox;
 class QListWidget;
 class QSpinBox;
+class QKeySequenceEdit;
 class QStackedWidget;
 class QSlider;
 class QLabel;
@@ -19,6 +22,7 @@ public:
     explicit PreferencesDialog(AudioEngine *engine, QWidget *parent = nullptr);
 
 signals:
+    void keyboardShortcutsChanged();
     void interfaceOptionsChanged(bool showSpectrum, bool showTrackDetails);
 
 private:
@@ -36,4 +40,7 @@ private:
     QCheckBox *m_showTrackDetails = nullptr;
     QListWidget *m_libraryFolders = nullptr;
     QCheckBox *m_autoAddLibraryFolders = nullptr;
+    QLabel *m_shortcutStatus = nullptr;
+    QList<QKeySequenceEdit *> m_shortcutEditors;
+    QStringList m_shortcutIds;
 };

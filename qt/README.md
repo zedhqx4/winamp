@@ -17,7 +17,11 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Play, pause, stop, previous, next, seek and volume.
 - Ten-band graphic equalizer (31 Hz to 16 kHz), preamp and live adjustment.
 - Optional 32-band logarithmic spectrum visualizer, computed from post-EQ PCM.
-- Equalizer settings persisted between sessions.\n- Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.\n- Managed library-folder list with optional recursive add-to-playlist on startup and a manual scan action.\n- Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.\n- Main menus for File, Edit, Playback, View and Help, plus playlist context actions and keyboard-shortcut reference.
+- Equalizer settings persisted between sessions.
+- Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.
+- Managed library-folder list with optional recursive add-to-playlist on startup and a manual scan action.
+- Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.
+- Main menus for File, Edit, Playback, View and Help, plus playlist context actions and keyboard-shortcut reference.
 - Shuffle and repeat off / all / one.
 - Track metadata: title, artist, album, album artist, genre, date, track/disc numbers, codec, container, bitrate, sample rate, channels and bit depth.
 - Track title falls back to the playlist name or file name; resolved titles are retained when saving M3U.
@@ -40,7 +44,20 @@ ctest --test-dir build/qt --output-on-failure
 cmake --install build/qt --prefix ~/.local
 ```
 
-On Arch Linux, install `cmake`, `pkgconf`, `ffmpeg`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.\n\n### Runtime dependencies and portable Windows packages\n\nFFmpeg is linked as libraries; the FFmpeg command-line program is not invoked. Its headers and import libraries are build-time dependencies. A Windows portable build can place the required FFmpeg runtime DLLs beside `linamp.exe`, so end users do not have to install FFmpeg separately:\n\n```powershell\ncmake -S qt -B build/qt -DFFMPEG_ROOT=C:/sdk/ffmpeg -DLINAMP_FFMPEG_RUNTIME_DIR=C:/sdk/ffmpeg/bin -DLINAMP_REQUIRE_BUNDLED_FFMPEG=ON\ncmake --build build/qt --config Release\ncmake --install build/qt --config Release --prefix dist/linamp\nwindeployqt dist/linamp/bin/linamp.exe\n```\n\n`LINAMP_FFMPEG_RUNTIME_DIR` stages FFmpeg DLLs in the application directory. `windeployqt` stages the Qt runtime and platform plugins. The runtime directory must contain the complete DLL dependency set for the FFmpeg build being used, and the package must include the matching FFmpeg license/notices. This keeps FFmpeg out of the source repository while allowing the player to ship as a self-contained Windows application. Linux distro packages may depend on system FFmpeg libraries; portable Linux packaging still needs its own runtime staging step.
+On Arch Linux, install `cmake`, `pkgconf`, `ffmpeg`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
+
+### Runtime dependencies and portable Windows packages
+
+FFmpeg is linked as libraries; the FFmpeg command-line program is not invoked. Its headers and import libraries are build-time dependencies. A Windows portable build can place the required FFmpeg runtime DLLs beside `linamp.exe`, so end users do not have to install FFmpeg separately:
+
+```powershell
+cmake -S qt -B build/qt -DFFMPEG_ROOT=C:/sdk/ffmpeg -DLINAMP_FFMPEG_RUNTIME_DIR=C:/sdk/ffmpeg/bin -DLINAMP_REQUIRE_BUNDLED_FFMPEG=ON
+cmake --build build/qt --config Release
+cmake --install build/qt --config Release --prefix dist/linamp
+windeployqt dist/linamp/bin/linamp.exe
+```
+
+`LINAMP_FFMPEG_RUNTIME_DIR` stages FFmpeg DLLs in the application directory. `windeployqt` stages the Qt runtime and platform plugins. The runtime directory must contain the complete DLL dependency set for the FFmpeg build being used, and the package must include the matching FFmpeg license/notices. This keeps FFmpeg out of the source repository while allowing the player to ship as a self-contained Windows application. Linux distro packages may depend on system FFmpeg libraries; portable Linux packaging still needs its own runtime staging step.
 
 ## Not implemented yet
 

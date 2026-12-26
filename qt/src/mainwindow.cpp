@@ -7,6 +7,7 @@
 #include <QActionGroup>
 #include <QAbstractItemView>
 #include <QCloseEvent>
+#include <QKeySequence>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -26,7 +27,6 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
-#include <QShortcut>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -228,35 +228,45 @@ void MainWindow::buildUi()
 
     setCentralWidget(central);
 
-    auto *moveUp = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
-    connect(moveUp, &QShortcut::activated, this,
+    auto *moveUp = new QAction(this);
+    connect(moveUp, &QAction::triggered, this,
             [this] { moveSelectedTrack(-1); });
-    auto *moveDown = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Down), this);
-    connect(moveDown, &QShortcut::activated, this,
+    registerShortcut(QStringLiteral("moveUp"), moveUp, QKeySequence(QStringLiteral("Alt+Up")));
+    addAction(moveUp);
+
+    auto *moveDown = new QAction(this);
+    connect(moveDown, &QAction::triggered, this,
             [this] { moveSelectedTrack(1); });
-    auto *find = new QShortcut(QKeySequence::Find, this);
-    connect(find, &QShortcut::activated, this,
+    registerShortcut(QStringLiteral("moveDown"), moveDown, QKeySequence(QStringLiteral("Alt+Down")));
+    addAction(moveDown);
+
+    auto *find = new QAction(this);
+    connect(find, &QAction::triggered, this,
             [this] { m_searchEdit->setFocus(); });
+    registerShortcut(QStringLiteral("focusFilter"), find, QKeySequence::Find);
+    addAction(find);
 }
 
 void MainWindow::buildMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
     QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
-    addFilesAction->setShortcut(QKeySequence::Open);
+    registerShortcut(QStringLiteral("addFiles"), addFilesAction, QKeySequence::Open);
     QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
     QAction *openLocationAction = fileMenu->addAction(QStringLiteral("Open &URL…"));
-    openLocationAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
+    registerShortcut(QStringLiteral("openUrl"), openLocationAction, QKeySequence(QStringLiteral("Ctrl+U")));
     fileMenu->addSeparator();
     QAction *openPlaylistAction = fileMenu->addAction(QStringLiteral("&Open playlist…"));
+    registerShortcut(QStringLiteral("openPlaylist"), openPlaylistAction, QKeySequence(QStringLiteral("Ctrl+Shift+O")));
     QAction *savePlaylistAction = fileMenu->addAction(QStringLiteral("&Save playlist as…"));
+    registerShortcut(QStringLiteral("savePlaylist"), savePlaylistAction, QKeySequence(QStringLiteral("Ctrl+S")));
     fileMenu->addSeparator();
     QAction *removeAction = fileMenu->addAction(QStringLiteral("&Remove selected track"));
-    removeAction->setShortcut(QKeySequence::Delete);
+    registerShortcut(QStringLiteral("removeTrack"), removeAction, QKeySequence::Delete);
     QAction *clearAction = fileMenu->addAction(QStringLiteral("&Clear playlist"));
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
-    quitAction->setShortcut(QKeySequence::Quit);
+    registerShortcut(QStringLiteral("quit"), quitAction, QKeySequence::Quit);
 
     connect(addFilesAction, &QAction::triggered, this, &MainWindow::addFiles);
     connect(addFolderAction, &QAction::triggered, this, &MainWindow::addFolder);
@@ -269,17 +279,18 @@ void MainWindow::buildMenus()
 
     QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
     QAction *preferencesAction = editMenu->addAction(QStringLiteral("&Preferences…"));
-    preferencesAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+P")));
+    registerShortcut(QStringLiteral("preferences"), preferencesAction, QKeySequence(QStringLiteral("Ctrl+P")));
     connect(preferencesAction, &QAction::triggered, this, &MainWindow::openPreferences);
 
     QMenu *playbackMenu = menuBar()->addMenu(QStringLiteral("&Playback"));
     QAction *playAction = playbackMenu->addAction(QStringLiteral("Play / Pause"));
-    playAction->setShortcut(QKeySequence(Qt::Key_Space));
+    registerShortcut(QStringLiteral("playPause"), playAction, QKeySequence(Qt::Key_Space));
     QAction *stopAction = playbackMenu->addAction(QStringLiteral("Stop"));
+    registerShortcut(QStringLiteral("stop"), stopAction, QKeySequence(QStringLiteral("Ctrl+.")));
     QAction *previousAction = playbackMenu->addAction(QStringLiteral("Previous track"));
-    previousAction->setShortcut(QKeySequence(Qt::Key_P));
+    registerShortcut(QStringLiteral("previous"), previousAction, QKeySequence(Qt::Key_P));
     QAction *nextAction = playbackMenu->addAction(QStringLiteral("Next track"));
-    nextAction->setShortcut(QKeySequence(Qt::Key_N));
+    registerShortcut(QStringLiteral("next"), nextAction, QKeySequence(Qt::Key_N));
     playbackMenu->addSeparator();
 
     QAction *shuffleAction = playbackMenu->addAction(QStringLiteral("Shuffle"));
@@ -321,7 +332,7 @@ void MainWindow::buildMenus()
 
     playbackMenu->addSeparator();
     QAction *equalizerAction = playbackMenu->addAction(QStringLiteral("&Equalizer…"));
-    equalizerAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+    registerShortcut(QStringLiteral("equalizer"), equalizerAction, QKeySequence(QStringLiteral("Ctrl+E")));
     connect(playAction, &QAction::triggered, m_playButton, &QPushButton::click);
     connect(stopAction, &QAction::triggered, &m_engine, &AudioEngine::stop);
     connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
@@ -349,6 +360,30 @@ void MainWindow::buildMenus()
     QAction *aboutAction = helpMenu->addAction(QStringLiteral("About Linamp"));
     connect(shortcutsAction, &QAction::triggered, this, &MainWindow::showKeyboardShortcuts);
     connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
+    applyKeyboardShortcuts();
+}
+
+void MainWindow::registerShortcut(const QString &id, QAction *action,
+                                  const QKeySequence &defaultSequence)
+{
+    if (!action)
+        return;
+    action->setProperty("linampDefaultShortcut",
+                        defaultSequence.toString(QKeySequence::PortableText));
+    m_shortcutActions.insert(id, action);
+}
+
+void MainWindow::applyKeyboardShortcuts()
+{
+    QSettings settings;
+    for (auto it = m_shortcutActions.cbegin(); it != m_shortcutActions.cend(); ++it) {
+        QAction *action = it.value();
+        const QString fallback = action->property("linampDefaultShortcut").toString();
+        const QString stored = settings.value(
+            QStringLiteral("shortcuts/") + it.key(), fallback).toString();
+        action->setShortcut(QKeySequence::fromString(
+            stored, QKeySequence::PortableText));
+    }
 }
 
 void MainWindow::restoreSession()
@@ -482,6 +517,8 @@ void MainWindow::openEqualizer()
 void MainWindow::openPreferences()
 {
     PreferencesDialog dialog(&m_engine, this);
+    connect(&dialog, &PreferencesDialog::keyboardShortcutsChanged,
+            this, &MainWindow::applyKeyboardShortcuts);
     connect(&dialog, &PreferencesDialog::interfaceOptionsChanged,
             this, [this](bool showSpectrum, bool showTrackDetails) {
         m_spectrumWidget->setVisible(showSpectrum);
@@ -492,17 +529,34 @@ void MainWindow::openPreferences()
 
 void MainWindow::showKeyboardShortcuts()
 {
+    const QList<QPair<QString, QString>> entries{
+        {QStringLiteral("playPause"), QStringLiteral("Play / pause")},
+        {QStringLiteral("stop"), QStringLiteral("Stop")},
+        {QStringLiteral("previous"), QStringLiteral("Previous track")},
+        {QStringLiteral("next"), QStringLiteral("Next track")},
+        {QStringLiteral("addFiles"), QStringLiteral("Add files")},
+        {QStringLiteral("openUrl"), QStringLiteral("Open stream URL")},
+        {QStringLiteral("openPlaylist"), QStringLiteral("Open playlist")},
+        {QStringLiteral("savePlaylist"), QStringLiteral("Save playlist")},
+        {QStringLiteral("removeTrack"), QStringLiteral("Remove selected track")},
+        {QStringLiteral("moveUp"), QStringLiteral("Move selected track up")},
+        {QStringLiteral("moveDown"), QStringLiteral("Move selected track down")},
+        {QStringLiteral("focusFilter"), QStringLiteral("Focus playlist filter")},
+        {QStringLiteral("preferences"), QStringLiteral("Preferences")},
+        {QStringLiteral("equalizer"), QStringLiteral("Equalizer")},
+        {QStringLiteral("quit"), QStringLiteral("Quit")}
+    };
+    QStringList lines;
+    for (const auto &entry : entries) {
+        const QAction *action = m_shortcutActions.value(entry.first);
+        const QString shortcut = action
+            ? action->shortcut().toString(QKeySequence::NativeText) : QString();
+        lines.push_back(QStringLiteral("%1 — %2").arg(
+            shortcut.isEmpty() ? QStringLiteral("Unassigned") : shortcut,
+            entry.second));
+    }
     QMessageBox::information(this, QStringLiteral("Linamp keyboard shortcuts"),
-        QStringLiteral("Space — Play / pause\n"
-                       "N — Next track\n"
-                       "P — Previous track\n"
-                       "Delete — Remove selected track\n"
-                       "Alt + Up / Down — Reorder selected track\n"
-                       "Ctrl + O — Add files\n"
-                       "Ctrl + U — Open stream URL\n"
-                       "Ctrl + P — Preferences\n"
-                       "Ctrl + E — Equalizer\n"
-                       "Ctrl + F — Focus playlist filter"));
+                             lines.join(QLatin1Char('\n')));
 }
 
 void MainWindow::showAbout()

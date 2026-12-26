@@ -17,12 +17,15 @@
 #include <QHeaderView>
 #include <QLabel>
 #include <QListWidget>
+#include <QKeySequenceEdit>
+#include <QKeySequence>
 #include <QMediaDevices>
 #include <QPushButton>
 #include <QSettings>
 #include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTableWidgetItem>
 #include <QVBoxLayout>
@@ -292,36 +295,88 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         });
     }
 
-    // Keyboard reference
+    // Editable keyboard shortcuts
     {
+        struct ShortcutDefinition {
+            const char *id;
+            const char *action;
+            const char *defaultKey;
+        };
+        static const ShortcutDefinition definitions[] = {
+            {"playPause", "Play / pause", "Space"},
+            {"stop", "Stop", "Ctrl+."},
+            {"previous", "Previous track", "P"},
+            {"next", "Next track", "N"},
+            {"addFiles", "Add files", "Ctrl+O"},
+            {"openUrl", "Open stream URL", "Ctrl+U"},
+            {"openPlaylist", "Open playlist", "Ctrl+Shift+O"},
+            {"savePlaylist", "Save playlist", "Ctrl+S"},
+            {"removeTrack", "Remove selected track", "Delete"},
+            {"moveUp", "Move selected track up", "Alt+Up"},
+            {"moveDown", "Move selected track down", "Alt+Down"},
+            {"focusFilter", "Focus playlist filter", "Ctrl+F"},
+            {"preferences", "Preferences", "Ctrl+P"},
+            {"equalizer", "Equalizer", "Ctrl+E"},
+            {"quit", "Quit", "Ctrl+Q"}
+        };
+
         auto *page = new QWidget(this);
         auto *layout = new QVBoxLayout(page);
-        layout->addWidget(new QLabel(QStringLiteral("Keyboard shortcuts"), page));
-        auto *table = new QTableWidget(10, 2, page);
-        table->setHorizontalHeaderLabels({QStringLiteral("Shortcut"), QStringLiteral("Action")});
-        const QStringList keys{
-            QStringLiteral("Space"), QStringLiteral("N"), QStringLiteral("P"),
-            QStringLiteral("Delete"), QStringLiteral("Alt + Up"),
-            QStringLiteral("Alt + Down"), QStringLiteral("Ctrl + O"),
-            QStringLiteral("Ctrl + U"), QStringLiteral("Ctrl + P"),
-            QStringLiteral("Ctrl + E")
-        };
-        const QStringList actions{
-            QStringLiteral("Play / pause"), QStringLiteral("Next track"),
-            QStringLiteral("Previous track"), QStringLiteral("Remove selected track"),
-            QStringLiteral("Move selected track up"), QStringLiteral("Move selected track down"),
-            QStringLiteral("Add files"), QStringLiteral("Open stream URL"),
-            QStringLiteral("Preferences"), QStringLiteral("Equalizer")
-        };
-        for (int row = 0; row < keys.size(); ++row) {
-            table->setItem(row, 0, new QTableWidgetItem(keys.at(row)));
-            table->setItem(row, 1, new QTableWidgetItem(actions.at(row)));
+        layout->addWidget(description(
+            QStringLiteral("Select a shortcut field and press the desired key combination. "
+                           "Changes are saved immediately and applied to the main window."),
+            page));
+        const int count = static_cast<int>(sizeof(definitions) / sizeof(definitions[0]));
+        auto *table = new QTableWidget(count, 2, page);
+        table->setHorizontalHeaderLabels(
+            {QStringLiteral("Action"), QStringLiteral("Shortcut")});
+        for (int row = 0; row < count; ++row) {
+            const ShortcutDefinition &definition = definitions[row];
+            table->setItem(row, 0, new QTableWidgetItem(
+                QString::fromUtf8(definition.action)));
+            const QString id = QString::fromUtf8(definition.id);
+            const QString fallback = QString::fromUtf8(definition.defaultKey);
+            const QString stored = settings.value(
+                QStringLiteral("shortcuts/") + id, fallback).toString();
+            auto *editor = new QKeySequenceEdit(
+                QKeySequence::fromString(stored, QKeySequence::PortableText), table);
+            editor->setProperty("defaultShortcut", fallback);
+            table->setCellWidget(row, 1, editor);
+            m_shortcutEditors.push_back(editor);
+            m_shortcutIds.push_back(id);
+            connect(editor, &QKeySequenceEdit::keySequenceChanged,
+                    this, [this, id, editor](const QKeySequence &sequence) {
+                const QString settingKey = QStringLiteral("shortcuts/") + id;
+                const QString previousText = QSettings().value(
+                    settingKey, editor->property("defaultShortcut").toString()).toString();
+                const QKeySequence previous = QKeySequence::fromString(
+                    previousText, QKeySequence::PortableText);
+                if (!sequence.isEmpty()) {
+                    for (int i = 0; i < m_shortcutEditors.size(); ++i) {
+                        QKeySequenceEdit *other = m_shortcutEditors.at(i);
+                        if (other != editor && other->keySequence() == sequence) {
+                            QSignalBlocker blocker(editor);
+                            editor->setKeySequence(previous);
+                            m_shortcutStatus->setText(
+                                QStringLiteral("That shortcut is already assigned to another action."));
+                            return;
+                        }
+                    }
+                }
+                QSettings().setValue(
+                    settingKey, sequence.toString(QKeySequence::PortableText));
+                m_shortcutStatus->clear();
+                emit keyboardShortcutsChanged();
+            });
         }
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->setSelectionMode(QAbstractItemView::NoSelection);
         table->horizontalHeader()->setStretchLastSection(true);
         table->verticalHeader()->hide();
         layout->addWidget(table);
+        m_shortcutStatus = new QLabel(page);
+        m_shortcutStatus->setWordWrap(true);
+        layout->addWidget(m_shortcutStatus);
         layout->addStretch();
         m_pages->addWidget(page);
     }
@@ -374,4 +429,14 @@ void PreferencesDialog::restoreDefaults()
         m_libraryFolders->clear();
         QSettings().setValue(QStringLiteral("library/folders"), QStringList{});
     }
+    for (int i = 0; i < m_shortcutEditors.size(); ++i) {
+        const QString id = m_shortcutIds.value(i);
+        const QString fallback = m_shortcutEditors.at(i)->property("defaultShortcut").toString();
+        m_shortcutEditors.at(i)->setKeySequence(
+            QKeySequence::fromString(fallback, QKeySequence::PortableText));
+        QSettings().setValue(QStringLiteral("shortcuts/") + id, fallback);
+    }
+    if (m_shortcutStatus)
+        m_shortcutStatus->clear();
+    emit keyboardShortcutsChanged();
 }

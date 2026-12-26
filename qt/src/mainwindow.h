@@ -2,9 +2,12 @@
 
 #include "audioengine.h"
 
+#include <QHash>
 #include <QMainWindow>
 
+class QAction;
 class QCloseEvent;
+class QKeySequence;
 class QPoint;
 class QLabel;
 class QListWidget;
@@ -40,6 +43,8 @@ private:
     void showKeyboardShortcuts();
     void showAbout();
     void showPlaylistContextMenu(const QPoint &position);
+    void applyKeyboardShortcuts();
+    void registerShortcut(const QString &id, QAction *action, const QKeySequence &defaultSequence);
     void openPlaylist();
     void savePlaylist();
     void removeSelectedTrack();
@@ -56,6 +61,7 @@ private:
     void updateTrackMetadata(const TrackMetadata &metadata);
 
     AudioEngine m_engine;
+    QHash<QString, QAction *> m_shortcutActions;
     QListWidget *m_playlist = nullptr;
     QLineEdit *m_searchEdit = nullptr;
     QLabel *m_trackLabel = nullptr;

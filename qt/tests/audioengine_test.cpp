@@ -196,41 +196,6 @@ private:
         wave.append(audioData);
         writeU32(4, static_cast<quint32>(wave.size() - 8));
 
-        auto appendInfoTag = [](QByteArray &info, const char *tag, const QByteArray &value) {
-            info.append(tag, 4);
-            const quint32 valueSize = static_cast<quint32>(value.size() + 1);
-            const int oldSize = info.size();
-            info.resize(oldSize + 4);
-            qToLittleEndian(valueSize, reinterpret_cast<uchar *>(info.data() + oldSize));
-            info.append(value);
-            info.append(char(0));
-            if ((valueSize & 1U) != 0)
-                info.append(char(0));
-        };
-
-        QByteArray info = QByteArrayLiteral("INFO");
-        appendInfoTag(info, "INAM", QByteArrayLiteral("Test WAV Title"));
-        appendInfoTag(info, "IART", QByteArrayLiteral("Linamp Test Artist"));
-        appendInfoTag(info, "IPRD", QByteArrayLiteral("Test Album"));
-        appendInfoTag(info, "IGNR", QByteArrayLiteral("Rock"));
-        appendInfoTag(info, "ICRD", QByteArrayLiteral("2026"));
-
-        QByteArray listChunk = QByteArrayLiteral("LIST");
-        const quint32 listSize = static_cast<quint32>(info.size());
-        const int listHeaderOffset = listChunk.size();
-        listChunk.resize(listHeaderOffset + 4);
-        qToLittleEndian(listSize,
-                        reinterpret_cast<uchar *>(listChunk.data() + listHeaderOffset));
-        listChunk.append(info);
-
-        const QByteArray dataHeader = wave.mid(36, 8);
-        const QByteArray audioData = wave.mid(44);
-        wave = wave.left(36);
-        wave.append(listChunk);
-        wave.append(dataHeader);
-        wave.append(audioData);
-        writeU32(4, static_cast<quint32>(wave.size() - 8));
-
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return QString();
@@ -454,44 +419,8 @@ private slots:
     {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QString path = directory.filePath(QStringLiteral("tone.wav"));
-
-        constexpr int sampleRate = 44100;
-        constexpr int sampleCount = sampleRate / 5;
-        constexpr int dataBytes = sampleCount * 2;
-        QByteArray wave(44 + dataBytes, '\0');
-        auto writeU16 = [&wave](int offset, quint16 value) {
-            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
-        };
-        auto writeU32 = [&wave](int offset, quint32 value) {
-            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
-        };
-
-        wave.replace(0, 4, QByteArrayLiteral("RIFF"));
-        writeU32(4, static_cast<quint32>(wave.size() - 8));
-        wave.replace(8, 4, QByteArrayLiteral("WAVE"));
-        wave.replace(12, 4, QByteArrayLiteral("fmt "));
-        writeU32(16, 16);
-        writeU16(20, 1);
-        writeU16(22, 1);
-        writeU32(24, sampleRate);
-        writeU32(28, sampleRate * 2);
-        writeU16(32, 2);
-        writeU16(34, 16);
-        wave.replace(36, 4, QByteArrayLiteral("data"));
-        writeU32(40, dataBytes);
-
-        for (int i = 0; i < sampleCount; ++i) {
-            const double phase = 2.0 * 3.141592653589793 * 440.0 * i / sampleRate;
-            const qint16 sample = static_cast<qint16>(std::sin(phase) * 12000.0);
-            qToLittleEndian(static_cast<quint16>(sample),
-                            reinterpret_cast<uchar *>(wave.data() + 44 + i * 2));
-        }
-
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        QCOMPARE(file.write(wave), qint64(wave.size()));
-        file.close();
+        const QString path = createToneWave(directory, QStringLiteral("tone.wav"), 200);
+        QVERIFY(!path.isEmpty());
 
         FfmpegDecoder decoder;
         std::atomic_bool cancel{false};
