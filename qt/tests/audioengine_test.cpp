@@ -196,6 +196,41 @@ private:
         wave.append(audioData);
         writeU32(4, static_cast<quint32>(wave.size() - 8));
 
+        auto appendInfoTag = [](QByteArray &info, const char *tag, const QByteArray &value) {
+            info.append(tag, 4);
+            const quint32 valueSize = static_cast<quint32>(value.size() + 1);
+            const int oldSize = info.size();
+            info.resize(oldSize + 4);
+            qToLittleEndian(valueSize, reinterpret_cast<uchar *>(info.data() + oldSize));
+            info.append(value);
+            info.append(char(0));
+            if ((valueSize & 1U) != 0)
+                info.append(char(0));
+        };
+
+        QByteArray info = QByteArrayLiteral("INFO");
+        appendInfoTag(info, "INAM", QByteArrayLiteral("Test WAV Title"));
+        appendInfoTag(info, "IART", QByteArrayLiteral("Linamp Test Artist"));
+        appendInfoTag(info, "IPRD", QByteArrayLiteral("Test Album"));
+        appendInfoTag(info, "IGNR", QByteArrayLiteral("Rock"));
+        appendInfoTag(info, "ICRD", QByteArrayLiteral("2026"));
+
+        QByteArray listChunk = QByteArrayLiteral("LIST");
+        const quint32 listSize = static_cast<quint32>(info.size());
+        const int listHeaderOffset = listChunk.size();
+        listChunk.resize(listHeaderOffset + 4);
+        qToLittleEndian(listSize,
+                        reinterpret_cast<uchar *>(listChunk.data() + listHeaderOffset));
+        listChunk.append(info);
+
+        const QByteArray dataHeader = wave.mid(36, 8);
+        const QByteArray audioData = wave.mid(44);
+        wave = wave.left(36);
+        wave.append(listChunk);
+        wave.append(dataHeader);
+        wave.append(audioData);
+        writeU32(4, static_cast<quint32>(wave.size() - 8));
+
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return QString();
