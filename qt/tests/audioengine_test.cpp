@@ -114,7 +114,7 @@ private:
         constexpr int sampleRate = 44100;
         const int sampleCount = sampleRate * durationMs / 1000;
         const int dataBytes = sampleCount * 2;
-        QByteArray wave(44 + dataBytes, '\\0');
+        QByteArray wave(44 + dataBytes, '\0');
         auto writeU16 = [&wave](int offset, quint16 value) {
             qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
         };
