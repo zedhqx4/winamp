@@ -1,0 +1,72 @@
+#pragma once
+
+#include <QAudioOutput>
+#include <QMediaPlayer>
+#include <QObject>
+#include <QUrl>
+#include <QVector>
+
+class AudioEngine final : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class RepeatMode {
+        Off,
+        All,
+        One
+    };
+    Q_ENUM(RepeatMode)
+
+    explicit AudioEngine(QObject *parent = nullptr);
+
+    void addFiles(const QStringList &paths);
+    void addFolder(const QString &path);
+    void clearPlaylist();
+
+    int trackCount() const;
+    int currentIndex() const;
+    QUrl trackAt(int index) const;
+    QString currentTitle() const;
+
+    void play();
+    void pause();
+    void stop();
+    void playIndex(int index);
+    void next();
+    void previous();
+    void seek(qint64 position);
+    void setVolume(float volume);
+
+    bool isPlaying() const;
+    qint64 position() const;
+    qint64 duration() const;
+
+    bool shuffleEnabled() const;
+    void setShuffleEnabled(bool enabled);
+    RepeatMode repeatMode() const;
+    void cycleRepeatMode();
+
+signals:
+    void playlistChanged();
+    void currentTrackChanged(int index, const QUrl &url);
+    void positionChanged(qint64 position);
+    void durationChanged(qint64 duration);
+    void playbackStateChanged(QMediaPlayer::PlaybackState state);
+    void metadataChanged(const QString &title);
+    void errorOccurred(const QString &message);
+    void repeatModeChanged(AudioEngine::RepeatMode mode);
+    void shuffleChanged(bool enabled);
+
+private:
+    void handleEndOfMedia();
+    int nextIndex() const;
+    QString titleForUrl(const QUrl &url) const;
+
+    QMediaPlayer m_player;
+    QAudioOutput m_audioOutput;
+    QVector<QUrl> m_playlist;
+    int m_currentIndex = -1;
+    bool m_shuffle = false;
+    RepeatMode m_repeat = RepeatMode::Off;
+};

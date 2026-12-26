@@ -1,0 +1,46 @@
+#pragma once
+
+#include "audioengine.h"
+
+#include <QMainWindow>
+
+class QLabel;
+class QListWidget;
+class QPushButton;
+class QSlider;
+
+class MainWindow final : public QMainWindow
+{
+    Q_OBJECT
+
+public:
+    explicit MainWindow(QWidget *parent = nullptr);
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
+private:
+    void buildUi();
+    void buildMenus();
+    void addFiles();
+    void addFolder();
+    void refreshPlaylist();
+    void updateCurrentTrack(int index, const QUrl &url);
+    void updatePosition(qint64 position);
+    void updateDuration(qint64 duration);
+    void updatePlaybackState(QMediaPlayer::PlaybackState state);
+    void updateRepeatButton(AudioEngine::RepeatMode mode);
+    QString formatTime(qint64 milliseconds) const;
+
+    AudioEngine m_engine;
+    QListWidget *m_playlist = nullptr;
+    QLabel *m_trackLabel = nullptr;
+    QLabel *m_timeLabel = nullptr;
+    QSlider *m_positionSlider = nullptr;
+    QSlider *m_volumeSlider = nullptr;
+    QPushButton *m_playButton = nullptr;
+    QPushButton *m_shuffleButton = nullptr;
+    QPushButton *m_repeatButton = nullptr;
+    bool m_seeking = false;
+};

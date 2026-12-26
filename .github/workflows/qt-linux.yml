@@ -1,0 +1,26 @@
+name: Qt client (Linux)
+
+on:
+  push:
+    branches: [linamp]
+    paths:
+      - "qt/**"
+      - ".github/workflows/qt-linux.yml"
+  pull_request:
+    paths:
+      - "qt/**"
+      - ".github/workflows/qt-linux.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes cmake ninja-build g++ qt6-base-dev qt6-multimedia-dev
+      - name: Configure
+        run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/qt --parallel

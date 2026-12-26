@@ -1,0 +1,286 @@
+#include "mainwindow.h"
+
+#include <QAction>
+#include <QAbstractItemView>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFont>
+#include <QHBoxLayout>
+#include <QKeySequence>
+#include <QLabel>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMimeData>
+#include <QPushButton>
+#include <QShortcut>
+#include <QSlider>
+#include <QStatusBar>
+#include <QVBoxLayout>
+#include <QWidget>
+
+MainWindow::MainWindow(QWidget *parent)
+    : QMainWindow(parent)
+{
+    setWindowTitle(QStringLiteral("Linamp"));
+    resize(760, 520);
+    setAcceptDrops(true);
+    buildUi();
+    buildMenus();
+
+    connect(&m_engine, &AudioEngine::playlistChanged,
+            this, &MainWindow::refreshPlaylist);
+    connect(&m_engine, &AudioEngine::currentTrackChanged,
+            this, &MainWindow::updateCurrentTrack);
+    connect(&m_engine, &AudioEngine::positionChanged,
+            this, &MainWindow::updatePosition);
+    connect(&m_engine, &AudioEngine::durationChanged,
+            this, &MainWindow::updateDuration);
+    connect(&m_engine, &AudioEngine::playbackStateChanged,
+            this, &MainWindow::updatePlaybackState);
+    connect(&m_engine, &AudioEngine::metadataChanged, this,
+            [this](const QString &title) {
+                if (!title.isEmpty())
+                    m_trackLabel->setText(title);
+            });
+    connect(&m_engine, &AudioEngine::errorOccurred, this,
+            [this](const QString &message) {
+                statusBar()->showMessage(message, 7000);
+            });
+    connect(&m_engine, &AudioEngine::repeatModeChanged,
+            this, &MainWindow::updateRepeatButton);
+
+    statusBar()->showMessage(QStringLiteral("Ready — drop audio files or choose File → Add files"));
+}
+
+void MainWindow::buildUi()
+{
+    auto *central = new QWidget(this);
+    auto *layout = new QVBoxLayout(central);
+
+    m_trackLabel = new QLabel(QStringLiteral("Nothing playing"), central);
+    m_trackLabel->setObjectName(QStringLiteral("trackTitle"));
+    QFont titleFont = m_trackLabel->font();
+    titleFont.setPointSize(titleFont.pointSize() + 3);
+    titleFont.setBold(true);
+    m_trackLabel->setFont(titleFont);
+    layout->addWidget(m_trackLabel);
+
+    m_playlist = new QListWidget(central);
+    m_playlist->setSelectionMode(QAbstractItemView::SingleSelection);
+    m_playlist->setAlternatingRowColors(true);
+    layout->addWidget(m_playlist, 1);
+
+    connect(m_playlist, &QListWidget::itemDoubleClicked, this,
+            [this](QListWidgetItem *item) {
+                m_engine.playIndex(m_playlist->row(item));
+            });
+
+    auto *seekLayout = new QHBoxLayout;
+    m_timeLabel = new QLabel(QStringLiteral("00:00 / 00:00"), central);
+    m_positionSlider = new QSlider(Qt::Horizontal, central);
+    m_positionSlider->setRange(0, 0);
+    seekLayout->addWidget(m_timeLabel);
+    seekLayout->addWidget(m_positionSlider, 1);
+    layout->addLayout(seekLayout);
+
+    connect(m_positionSlider, &QSlider::sliderPressed, this,
+            [this] { m_seeking = true; });
+    connect(m_positionSlider, &QSlider::sliderReleased, this, [this] {
+        m_seeking = false;
+        m_engine.seek(m_positionSlider->value());
+    });
+    connect(m_positionSlider, &QSlider::sliderMoved, this,
+            [this](int value) {
+                m_timeLabel->setText(formatTime(value) + QStringLiteral(" / ")
+                                      + formatTime(m_engine.duration()));
+            });
+
+    auto *controls = new QHBoxLayout;
+    auto *previousButton = new QPushButton(QStringLiteral("Previous"), central);
+    m_playButton = new QPushButton(QStringLiteral("Play"), central);
+    auto *stopButton = new QPushButton(QStringLiteral("Stop"), central);
+    auto *nextButton = new QPushButton(QStringLiteral("Next"), central);
+    m_shuffleButton = new QPushButton(QStringLiteral("Shuffle: Off"), central);
+    m_repeatButton = new QPushButton(QStringLiteral("Repeat: Off"), central);
+    controls->addWidget(previousButton);
+    controls->addWidget(m_playButton);
+    controls->addWidget(stopButton);
+    controls->addWidget(nextButton);
+    controls->addWidget(m_shuffleButton);
+    controls->addWidget(m_repeatButton);
+    layout->addLayout(controls);
+
+    connect(previousButton, &QPushButton::clicked, &m_engine, &AudioEngine::previous);
+    connect(m_playButton, &QPushButton::clicked, this, [this] {
+        if (m_engine.isPlaying())
+            m_engine.pause();
+        else
+            m_engine.play();
+    });
+    connect(stopButton, &QPushButton::clicked, &m_engine, &AudioEngine::stop);
+    connect(nextButton, &QPushButton::clicked, &m_engine, &AudioEngine::next);
+    connect(m_shuffleButton, &QPushButton::clicked, this, [this] {
+        m_engine.setShuffleEnabled(!m_engine.shuffleEnabled());
+        m_shuffleButton->setText(m_engine.shuffleEnabled()
+            ? QStringLiteral("Shuffle: On") : QStringLiteral("Shuffle: Off"));
+    });
+    connect(m_repeatButton, &QPushButton::clicked,
+            &m_engine, &AudioEngine::cycleRepeatMode);
+
+    auto *volumeLayout = new QHBoxLayout;
+    auto *volumeLabel = new QLabel(QStringLiteral("Volume"), central);
+    m_volumeSlider = new QSlider(Qt::Horizontal, central);
+    m_volumeSlider->setRange(0, 100);
+    m_volumeSlider->setValue(70);
+    m_volumeSlider->setMaximumWidth(220);
+    volumeLayout->addStretch();
+    volumeLayout->addWidget(volumeLabel);
+    volumeLayout->addWidget(m_volumeSlider);
+    layout->addLayout(volumeLayout);
+    connect(m_volumeSlider, &QSlider::valueChanged, this,
+            [this](int value) { m_engine.setVolume(value / 100.0f); });
+    m_engine.setVolume(0.70f);
+
+    setCentralWidget(central);
+
+    auto *space = new QShortcut(QKeySequence(Qt::Key_Space), this);
+    connect(space, &QShortcut::activated, m_playButton, &QPushButton::click);
+    auto *next = new QShortcut(QKeySequence(Qt::Key_N), this);
+    connect(next, &QShortcut::activated, &m_engine, &AudioEngine::next);
+    auto *previous = new QShortcut(QKeySequence(Qt::Key_P), this);
+    connect(previous, &QShortcut::activated, &m_engine, &AudioEngine::previous);
+}
+
+void MainWindow::buildMenus()
+{
+    QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
+    QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
+    QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
+    fileMenu->addSeparator();
+    QAction *clearAction = fileMenu->addAction(QStringLiteral("&Clear playlist"));
+    fileMenu->addSeparator();
+    QAction *quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
+
+    connect(addFilesAction, &QAction::triggered, this, &MainWindow::addFiles);
+    connect(addFolderAction, &QAction::triggered, this, &MainWindow::addFolder);
+    connect(clearAction, &QAction::triggered, &m_engine, &AudioEngine::clearPlaylist);
+    connect(quitAction, &QAction::triggered, this, &QWidget::close);
+
+    QMenu *playbackMenu = menuBar()->addMenu(QStringLiteral("&Playback"));
+    QAction *playAction = playbackMenu->addAction(QStringLiteral("Play / Pause"));
+    QAction *previousAction = playbackMenu->addAction(QStringLiteral("Previous track"));
+    QAction *nextAction = playbackMenu->addAction(QStringLiteral("Next track"));
+    connect(playAction, &QAction::triggered, m_playButton, &QPushButton::click);
+    connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
+    connect(nextAction, &QAction::triggered, &m_engine, &AudioEngine::next);
+}
+
+void MainWindow::addFiles()
+{
+    const QStringList paths = QFileDialog::getOpenFileNames(
+        this, QStringLiteral("Add audio files"), QString(),
+        QStringLiteral("Audio files (*.mp3 *.flac *.ogg *.opus *.wav *.m4a *.aac *.wma *.aiff *.ape *.mp2);;All files (*)"));
+    m_engine.addFiles(paths);
+}
+
+void MainWindow::addFolder()
+{
+    const QString path = QFileDialog::getExistingDirectory(
+        this, QStringLiteral("Add folder"));
+    if (!path.isEmpty())
+        m_engine.addFolder(path);
+}
+
+void MainWindow::refreshPlaylist()
+{
+    m_playlist->clear();
+    for (int i = 0; i < m_engine.trackCount(); ++i) {
+        const QString path = m_engine.trackAt(i).toLocalFile();
+        m_playlist->addItem(QStringLiteral("%1. %2")
+                            .arg(i + 1)
+                            .arg(QFileInfo(path).completeBaseName()));
+    }
+    if (m_engine.currentIndex() >= 0)
+        m_playlist->setCurrentRow(m_engine.currentIndex());
+}
+
+void MainWindow::updateCurrentTrack(int index, const QUrl &url)
+{
+    if (index < 0 || url.isEmpty()) {
+        m_trackLabel->setText(QStringLiteral("Nothing playing"));
+        m_playlist->clearSelection();
+        return;
+    }
+    m_playlist->setCurrentRow(index);
+    m_trackLabel->setText(QFileInfo(url.toLocalFile()).completeBaseName());
+    statusBar()->showMessage(url.toLocalFile());
+}
+
+void MainWindow::updatePosition(qint64 position)
+{
+    if (!m_seeking)
+        m_positionSlider->setValue(static_cast<int>(position));
+    m_timeLabel->setText(formatTime(position) + QStringLiteral(" / ")
+                         + formatTime(m_engine.duration()));
+}
+
+void MainWindow::updateDuration(qint64 duration)
+{
+    m_positionSlider->setRange(0, static_cast<int>(qMin<qint64>(duration, 2147483647)));
+    m_timeLabel->setText(formatTime(m_engine.position()) + QStringLiteral(" / ")
+                         + formatTime(duration));
+}
+
+void MainWindow::updatePlaybackState(QMediaPlayer::PlaybackState state)
+{
+    m_playButton->setText(state == QMediaPlayer::PlayingState
+        ? QStringLiteral("Pause") : QStringLiteral("Play"));
+}
+
+void MainWindow::updateRepeatButton(AudioEngine::RepeatMode mode)
+{
+    switch (mode) {
+    case AudioEngine::RepeatMode::Off:
+        m_repeatButton->setText(QStringLiteral("Repeat: Off"));
+        break;
+    case AudioEngine::RepeatMode::All:
+        m_repeatButton->setText(QStringLiteral("Repeat: All"));
+        break;
+    case AudioEngine::RepeatMode::One:
+        m_repeatButton->setText(QStringLiteral("Repeat: One"));
+        break;
+    }
+}
+
+QString MainWindow::formatTime(qint64 milliseconds) const
+{
+    const qint64 seconds = qMax<qint64>(0, milliseconds / 1000);
+    return QStringLiteral("%1:%2")
+        .arg(seconds / 60, 2, 10, QLatin1Char('0'))
+        .arg(seconds % 60, 2, 10, QLatin1Char('0'));
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    QStringList paths;
+    for (const QUrl &url : event->mimeData()->urls()) {
+        if (url.isLocalFile()) {
+            const QFileInfo info(url.toLocalFile());
+            if (info.isDir())
+                m_engine.addFolder(info.absoluteFilePath());
+            else
+                paths.push_back(info.absoluteFilePath());
+        }
+    }
+    m_engine.addFiles(paths);
+    event->acceptProposedAction();
+}

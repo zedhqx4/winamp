@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.21)
+
+project(LinampQt VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
+set(CMAKE_AUTORCC ON)
+
+include(GNUInstallDirs)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Multimedia)
+
+qt_add_executable(linamp
+    src/main.cpp
+    src/audioengine.h
+    src/audioengine.cpp
+    src/mainwindow.h
+    src/mainwindow.cpp
+)
+
+target_link_libraries(linamp PRIVATE
+    Qt6::Widgets
+    Qt6::Multimedia
+)
+
+target_compile_definitions(linamp PRIVATE
+    QT_NO_CAST_FROM_ASCII
+    QT_NO_CAST_TO_ASCII
+)
+
+if(APPLE)
+    set_target_properties(linamp PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.linamp.player"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    )
+endif()
+
+install(TARGETS linamp
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
