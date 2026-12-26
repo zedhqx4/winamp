@@ -68,6 +68,14 @@ public:
     qint64 position() const override { return m_position; }
     qint64 duration() const override { return m_duration; }
     QString metadataTitle() const override { return m_title; }
+    void setEqualizerSettings(const EqualizerSettings &settings) override
+    {
+        m_equalizerSettings = settings;
+    }
+    EqualizerSettings equalizerSettings() const override
+    {
+        return m_equalizerSettings;
+    }
     void setMetadataTitle(const QString &title)
     {
         m_title = title;
@@ -88,6 +96,7 @@ private:
     int m_playCount = 0;
     float m_volume = 1.0f;
     QString m_title;
+    EqualizerSettings m_equalizerSettings;
 };
 
 class AudioEngineTest final : public QObject
