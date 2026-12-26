@@ -25,6 +25,7 @@ public:
     QString metadataTitle() const override;
 
 private:
-    QMediaPlayer m_player;
+    // Destruction is reverse declaration order: the player must die before its output.
     QAudioOutput m_audioOutput;
+    QMediaPlayer m_player;
 };
