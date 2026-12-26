@@ -577,12 +577,4 @@ bool FfmpegPlaybackBackend::takeSeekRequest(qint64 *positionMs)
     return true;
 }
 
-void FfmpegPlaybackBackend::resetOutput()
-{
-    if (!m_sink)
-        return;
-    m_sink->reset();
-    m_sink->start(&m_pcmDevice);
-    if (m_paused.load(std::memory_order_relaxed))
-        m_sink->suspend();
-}
+
