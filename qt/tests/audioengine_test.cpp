@@ -4,6 +4,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QMediaDevices>
 #include <QTemporaryDir>
 #include <QtEndian>
 #include <QtTest>
@@ -101,6 +102,52 @@ private:
             return QString();
         file.write("test audio placeholder");
         file.close();
+        return path;
+    }
+
+
+    static QString createToneWave(const QTemporaryDir &directory,
+                                  const QString &name,
+                                  int durationMs)
+    {
+        const QString path = directory.filePath(name);
+        constexpr int sampleRate = 44100;
+        const int sampleCount = sampleRate * durationMs / 1000;
+        const int dataBytes = sampleCount * 2;
+        QByteArray wave(44 + dataBytes, '\\0');
+        auto writeU16 = [&wave](int offset, quint16 value) {
+            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
+        };
+        auto writeU32 = [&wave](int offset, quint32 value) {
+            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
+        };
+
+        wave.replace(0, 4, QByteArrayLiteral("RIFF"));
+        writeU32(4, static_cast<quint32>(wave.size() - 8));
+        wave.replace(8, 4, QByteArrayLiteral("WAVE"));
+        wave.replace(12, 4, QByteArrayLiteral("fmt "));
+        writeU32(16, 16);
+        writeU16(20, 1);
+        writeU16(22, 1);
+        writeU32(24, sampleRate);
+        writeU32(28, sampleRate * 2);
+        writeU16(32, 2);
+        writeU16(34, 16);
+        wave.replace(36, 4, QByteArrayLiteral("data"));
+        writeU32(40, dataBytes);
+
+        for (int i = 0; i < sampleCount; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * 440.0 * i / sampleRate;
+            const qint16 sample = static_cast<qint16>(std::sin(phase) * 12000.0);
+            qToLittleEndian(static_cast<quint16>(sample),
+                            reinterpret_cast<uchar *>(wave.data() + 44 + i * 2));
+        }
+
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return QString();
+        if (file.write(wave) != wave.size())
+            return QString();
         return path;
     }
 
@@ -373,6 +420,35 @@ private slots:
         const auto afterSeek = decoder.read(&pcm, &timestamp, &error);
         QVERIFY2(afterSeek == FfmpegDecoder::Result::Frame, qPrintable(error));
         QVERIFY(timestamp >= 95);
+    }
+
+
+    void playsWavThroughPlatformAudioOutput()
+    {
+        if (!qEnvironmentVariableIsSet("LINAMP_TEST_AUDIO"))
+            QSKIP("Set LINAMP_TEST_AUDIO to enable the virtual-device integration test.");
+
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = createToneWave(directory, QStringLiteral("playback.wav"), 500);
+        QVERIFY(!path.isEmpty());
+
+        const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+        QVERIFY2(!device.isNull(), "CI virtual audio output device was not detected.");
+
+        FfmpegPlaybackBackend backend;
+        QSignalSpy endSpy(&backend, &PlaybackBackend::endOfMedia);
+        QSignalSpy errorSpy(&backend, &PlaybackBackend::errorOccurred);
+
+        backend.setSource(QUrl::fromLocalFile(path));
+        backend.play();
+
+        QTRY_VERIFY_WITH_TIMEOUT(endSpy.count() > 0 || !errorSpy.isEmpty(), 5000);
+        QVERIFY2(errorSpy.isEmpty(),
+                 errorSpy.isEmpty() ? "" : qPrintable(errorSpy.constFirst().constFirst().toString()));
+        QCOMPARE(endSpy.count(), 1);
+        QCOMPARE(backend.state(), PlaybackBackend::State::Stopped);
+        QVERIFY(backend.position() >= 450);
     }
 
     void clampsVolume()

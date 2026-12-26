@@ -19,7 +19,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build g++ pkg-config qt6-base-dev qt6-multimedia-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev
+          sudo apt-get install --yes cmake ninja-build g++ pkg-config qt6-base-dev qt6-multimedia-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev pulseaudio pulseaudio-utils
       - name: Configure
         run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build
@@ -35,5 +35,17 @@ jobs:
             echo "Unexpected application exit code: $result"
             exit "$result"
           fi
-      - name: Test
-        run: ctest --test-dir build/qt --output-on-failure
+      - name: Test with virtual audio output
+        shell: bash
+        run: |
+          pulseaudio --start --exit-idle-time=-1
+          for attempt in $(seq 1 30); do
+            if pactl info >/dev/null 2>&1; then
+              break
+            fi
+            sleep 0.2
+          done
+          pactl info
+          pactl load-module module-null-sink sink_name=linamp_test
+          pactl set-default-sink linamp_test
+          LINAMP_TEST_AUDIO=1 PULSE_SINK=linamp_test QT_QPA_PLATFORM=offscreen ctest --test-dir build/qt --output-on-failure

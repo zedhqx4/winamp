@@ -447,7 +447,7 @@ void FfmpegPlaybackBackend::pollPlayback()
         return;
     }
     const qint64 expectedUsecs = decodedFrames * 1000000 / m_outputFormat.sampleRate();
-    if (m_sink->processedUSecs() + 100000 < expectedUsecs)
+    if (m_sink->processedUSecs() + 20000 < expectedUsecs)
         return;
 
     m_endEmitted = true;
