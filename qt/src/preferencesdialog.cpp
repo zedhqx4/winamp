@@ -183,6 +183,17 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         groupLayout->addWidget(m_startupVolume, 1);
         groupLayout->addWidget(m_startupVolumeValue);
         layout->addWidget(group);
+
+        auto *addingGroup = new QGroupBox(QStringLiteral("When adding tracks"), page);
+        auto *addingLayout = new QVBoxLayout(addingGroup);
+        m_autoPlayOnAdd = new QCheckBox(
+            QStringLiteral("Automatically play when the first track is added to an empty playlist"),
+            addingGroup);
+        m_autoPlayOnAdd->setObjectName(QStringLiteral("autoPlayOnAdd"));
+        m_autoPlayOnAdd->setChecked(settings.value(
+            QStringLiteral("playback/autoPlayOnAdd"), false).toBool());
+        addingLayout->addWidget(m_autoPlayOnAdd);
+        layout->addWidget(addingGroup);
         layout->addWidget(description(
             QStringLiteral("The ten-band equalizer and repeat/shuffle controls are available from the main window. "
                            "ReplayGain, crossfade and DSP plug-in hosting are not implemented yet."),
@@ -195,6 +206,9 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         };
         connect(m_startupVolume, &QSlider::valueChanged, this, updateStartupVolume);
         updateStartupVolume(m_startupVolume->value());
+        connect(m_autoPlayOnAdd, &QCheckBox::toggled, this, [](bool enabled) {
+            QSettings().setValue(QStringLiteral("playback/autoPlayOnAdd"), enabled);
+        });
     }
 
     // Library
@@ -439,6 +453,8 @@ void PreferencesDialog::restoreDefaults()
     }
     if (m_startupVolume)
         m_startupVolume->setValue(70);
+    if (m_autoPlayOnAdd)
+        m_autoPlayOnAdd->setChecked(false);
     if (m_showSpectrum)
         m_showSpectrum->setChecked(false);
     if (m_showTrackDetails)
@@ -458,6 +474,7 @@ void PreferencesDialog::restoreDefaults()
     }
 
     settings.setValue(QStringLiteral("playback/startupVolume"), 70);
+    settings.setValue(QStringLiteral("playback/autoPlayOnAdd"), false);
     settings.setValue(QStringLiteral("volume"), 70);
     settings.setValue(QStringLiteral("shuffle"), false);
     settings.setValue(QStringLiteral("repeat"), 0);

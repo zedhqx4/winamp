@@ -115,6 +115,9 @@ private slots:
 
         autoAddFolders->setChecked(true);
         QVERIFY(QSettings().value(QStringLiteral("library/autoAddFolders")).toBool());
+
+        autoPlayOnAdd->setChecked(true);
+        QVERIFY(QSettings().value(QStringLiteral("playback/autoPlayOnAdd")).toBool());
     }
 
     void editsShortcutsAndRejectsDuplicates()
@@ -159,9 +162,12 @@ private slots:
         PreferencesDialog dialog(&engine);
         auto *play = dialog.findChild<QKeySequenceEdit *>(
             QStringLiteral("shortcut_playPause"));
+        auto *stop = dialog.findChild<QKeySequenceEdit *>(
+            QStringLiteral("shortcut_stop"));
         auto *defaults = dialog.findChild<QPushButton *>(
             QStringLiteral("restoreDefaultsButton"));
         QVERIFY(play);
+        QVERIFY(stop);
         QVERIFY(defaults);
 
         play->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
@@ -178,6 +184,7 @@ private slots:
         QCOMPARE(QSettings().value(QStringLiteral("volume")).toInt(), 70);
         QCOMPARE(QSettings().value(QStringLiteral("shuffle")).toBool(), false);
         QCOMPARE(QSettings().value(QStringLiteral("repeat")).toInt(), 0);
+        QCOMPARE(QSettings().value(QStringLiteral("playback/autoPlayOnAdd")).toBool(), false);
         QCOMPARE(volumeChanged.count(), 1);
     }
 };

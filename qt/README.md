@@ -19,6 +19,7 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Optional 32-band logarithmic spectrum visualizer, computed from post-EQ PCM.
 - Equalizer settings persisted between sessions.
 - Preferences dialog with General, Audio, Playback, Library, Interface, Keyboard and Components pages.
+- Playback preference to start automatically when adding the first track to an empty playlist.
 - Managed library-folder list with optional recursive add-to-playlist on startup and a manual scan action.
 - Selectable system audio output device and configurable output buffer (50–1000 ms); changes preserve playback position.
 - Main menus for File, Edit, Playback, View and Help, plus playlist context actions.

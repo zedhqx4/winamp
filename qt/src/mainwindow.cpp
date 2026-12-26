@@ -74,6 +74,7 @@ MainWindow::MainWindow(QWidget *parent)
 
 void MainWindow::openArguments(const QStringList &arguments)
 {
+    const int previousTrackCount = m_engine.trackCount();
     QStringList files;
     QList<QUrl> urls;
 
@@ -101,6 +102,7 @@ void MainWindow::openArguments(const QStringList &arguments)
 
     m_engine.addFiles(files);
     m_engine.addUrls(urls);
+    maybeAutoPlayNewTracks(previousTrackCount);
 }
 
 void MainWindow::buildUi()
@@ -367,6 +369,14 @@ void MainWindow::buildMenus()
     applyKeyboardShortcuts();
 }
 
+void MainWindow::maybeAutoPlayNewTracks(int previousTrackCount)
+{
+    if (previousTrackCount == 0 && m_engine.trackCount() > 0
+        && QSettings().value(QStringLiteral("playback/autoPlayOnAdd"), false).toBool()) {
+        m_engine.playIndex(0);
+    }
+}
+
 void MainWindow::registerShortcut(const QString &id, QAction *action,
                                   const QKeySequence &defaultSequence)
 {
@@ -475,18 +485,23 @@ QString MainWindow::sessionPlaylistPath() const
 
 void MainWindow::addFiles()
 {
+    const int previousTrackCount = m_engine.trackCount();
     const QStringList paths = QFileDialog::getOpenFileNames(
         this, QStringLiteral("Add audio files"), QString(),
         QStringLiteral("Audio files (*.mp3 *.flac *.ogg *.opus *.wav *.m4a *.aac *.wma *.aiff *.ape *.mp2);;All files (*)"));
     m_engine.addFiles(paths);
+    maybeAutoPlayNewTracks(previousTrackCount);
 }
 
 void MainWindow::addFolder()
 {
+    const int previousTrackCount = m_engine.trackCount();
     const QString path = QFileDialog::getExistingDirectory(
         this, QStringLiteral("Add folder"));
-    if (!path.isEmpty())
+    if (!path.isEmpty()) {
         m_engine.addFolder(path);
+        maybeAutoPlayNewTracks(previousTrackCount);
+    }
 }
 
 void MainWindow::openLocation()
@@ -507,7 +522,9 @@ void MainWindow::openLocation()
                              QStringLiteral("Enter a valid HTTP or HTTPS URL."));
         return;
     }
+    const int previousTrackCount = m_engine.trackCount();
     m_engine.addUrls({url});
+    maybeAutoPlayNewTracks(previousTrackCount);
 }
 
 
@@ -801,6 +818,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 
 void MainWindow::dropEvent(QDropEvent *event)
 {
+    const int previousTrackCount = m_engine.trackCount();
     QStringList paths;
     QList<QUrl> urls;
     for (const QUrl &url : event->mimeData()->urls()) {
@@ -816,6 +834,7 @@ void MainWindow::dropEvent(QDropEvent *event)
     }
     m_engine.addFiles(paths);
     m_engine.addUrls(urls);
+    maybeAutoPlayNewTracks(previousTrackCount);
     event->acceptProposedAction();
 }
 

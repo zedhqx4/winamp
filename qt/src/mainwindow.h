@@ -44,6 +44,7 @@ private:
     void showAbout();
     void showPlaylistContextMenu(const QPoint &position);
     void applyKeyboardShortcuts();
+    void maybeAutoPlayNewTracks(int previousTrackCount);
     void registerShortcut(const QString &id, QAction *action, const QKeySequence &defaultSequence);
     void openPlaylist();
     void savePlaylist();

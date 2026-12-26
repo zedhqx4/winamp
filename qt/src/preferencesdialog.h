@@ -41,6 +41,7 @@ private:
     QCheckBox *m_showTrackDetails = nullptr;
     QListWidget *m_libraryFolders = nullptr;
     QCheckBox *m_autoAddLibraryFolders = nullptr;
+    QCheckBox *m_autoPlayOnAdd = nullptr;
     QLabel *m_shortcutStatus = nullptr;
     QList<QKeySequenceEdit *> m_shortcutEditors;
     QStringList m_shortcutIds;
