@@ -1,0 +1,224 @@
+#include "audioengine.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include <memory>
+
+class FakePlaybackBackend final : public PlaybackBackend
+{
+    Q_OBJECT
+
+public:
+    explicit FakePlaybackBackend(QObject *parent = nullptr)
+        : PlaybackBackend(parent)
+    {
+    }
+
+    void setSource(const QUrl &source) override
+    {
+        m_source = source;
+        m_position = 0;
+        m_duration = 10000;
+        emit durationChanged(m_duration);
+    }
+
+    void play() override
+    {
+        ++m_playCount;
+        m_state = State::Playing;
+        emit stateChanged(m_state);
+    }
+
+    void pause() override
+    {
+        m_state = State::Paused;
+        emit stateChanged(m_state);
+    }
+
+    void stop() override
+    {
+        m_state = State::Stopped;
+        m_position = 0;
+        emit stateChanged(m_state);
+        emit positionChanged(m_position);
+    }
+
+    void seek(qint64 position) override
+    {
+        m_position = qBound<qint64>(0, position, m_duration);
+        emit positionChanged(m_position);
+    }
+
+    void setVolume(float volume) override
+    {
+        m_volume = qBound(0.0f, volume, 1.0f);
+    }
+
+    State state() const override { return m_state; }
+    qint64 position() const override { return m_position; }
+    qint64 duration() const override { return m_duration; }
+    QString metadataTitle() const override { return QString(); }
+
+    QUrl source() const { return m_source; }
+    int playCount() const { return m_playCount; }
+    float volume() const { return m_volume; }
+
+    void finish() { emit endOfMedia(); }
+
+private:
+    QUrl m_source;
+    State m_state = State::Stopped;
+    qint64 m_position = 0;
+    qint64 m_duration = 0;
+    int m_playCount = 0;
+    float m_volume = 1.0f;
+};
+
+class AudioEngineTest final : public QObject
+{
+    Q_OBJECT
+
+private:
+    static QString createFile(const QTemporaryDir &directory, const QString &name)
+    {
+        const QString path = directory.filePath(name);
+        QFile file(path);
+        if (!file.open(QIODevice::WriteOnly))
+            return QString();
+        file.write("test audio placeholder");
+        file.close();
+        return path;
+    }
+
+private slots:
+    void addsExistingFilesOnlyOnce()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("first.mp3"));
+        const QString second = createFile(directory, QStringLiteral("second.flac"));
+        QVERIFY(!first.isEmpty());
+        QVERIFY(!second.isEmpty());
+
+        AudioEngine engine(std::make_unique<FakePlaybackBackend>());
+        engine.addFiles({first, first, directory.filePath(QStringLiteral("missing.mp3")), second});
+
+        QCOMPARE(engine.trackCount(), 2);
+        QCOMPARE(QFileInfo(engine.trackAt(0).toLocalFile()).fileName(),
+                 QStringLiteral("first.mp3"));
+        QCOMPARE(QFileInfo(engine.trackAt(1).toLocalFile()).fileName(),
+                 QStringLiteral("second.flac"));
+    }
+
+    void savesAndLoadsRelativeM3uPaths()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("one.mp3"));
+        const QString second = createFile(directory, QStringLiteral("two.ogg"));
+        QVERIFY(!first.isEmpty());
+        QVERIFY(!second.isEmpty());
+
+        AudioEngine source(std::make_unique<FakePlaybackBackend>());
+        source.addFiles({first, second});
+        const QString playlistPath = directory.filePath(QStringLiteral("saved.m3u"));
+        QVERIFY(source.savePlaylist(playlistPath));
+
+        AudioEngine restored(std::make_unique<FakePlaybackBackend>());
+        QVERIFY(restored.loadPlaylist(playlistPath));
+        QCOMPARE(restored.trackCount(), 2);
+        QCOMPARE(QFileInfo(restored.trackAt(0).toLocalFile()).fileName(),
+                 QStringLiteral("one.mp3"));
+        QCOMPARE(QFileInfo(restored.trackAt(1).toLocalFile()).fileName(),
+                 QStringLiteral("two.ogg"));
+    }
+
+    void navigatesAndSeeks()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("first.mp3"));
+        const QString second = createFile(directory, QStringLiteral("second.mp3"));
+        auto backend = std::make_unique<FakePlaybackBackend>();
+        FakePlaybackBackend *backendView = backend.get();
+        AudioEngine engine(std::move(backend));
+        engine.addFiles({first, second});
+
+        engine.play();
+        QCOMPARE(engine.currentIndex(), 0);
+        QCOMPARE(backendView->source().toLocalFile(), QFileInfo(first).canonicalFilePath());
+        QCOMPARE(backendView->state(), PlaybackBackend::State::Playing);
+
+        engine.next();
+        QCOMPARE(engine.currentIndex(), 1);
+        engine.previous();
+        QCOMPARE(engine.currentIndex(), 0);
+
+        engine.seek(5000);
+        engine.previous();
+        QCOMPARE(engine.currentIndex(), 0);
+        QCOMPARE(engine.position(), qint64(0));
+    }
+
+    void handlesRepeatModes()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("first.mp3"));
+        const QString second = createFile(directory, QStringLiteral("second.mp3"));
+        auto backend = std::make_unique<FakePlaybackBackend>();
+        FakePlaybackBackend *backendView = backend.get();
+        AudioEngine engine(std::move(backend));
+        engine.addFiles({first, second});
+
+        engine.setRepeatMode(AudioEngine::RepeatMode::One);
+        engine.play();
+        backendView->finish();
+        QCOMPARE(engine.currentIndex(), 0);
+        QCOMPARE(backendView->playCount(), 2);
+
+        engine.setRepeatMode(AudioEngine::RepeatMode::All);
+        engine.playIndex(1);
+        backendView->finish();
+        QCOMPARE(engine.currentIndex(), 0);
+    }
+
+    void removesTracksWithoutLosingCurrentIndex()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("first.mp3"));
+        const QString second = createFile(directory, QStringLiteral("second.mp3"));
+        const QString third = createFile(directory, QStringLiteral("third.mp3"));
+
+        AudioEngine engine(std::make_unique<FakePlaybackBackend>());
+        engine.addFiles({first, second, third});
+        engine.playIndex(2);
+
+        QVERIFY(engine.removeTrack(0));
+        QCOMPARE(engine.currentIndex(), 1);
+        QVERIFY(engine.removeTrack(1));
+        QCOMPARE(engine.currentIndex(), -1);
+        QCOMPARE(engine.trackCount(), 1);
+        QVERIFY(!engine.removeTrack(8));
+    }
+
+    void clampsVolume()
+    {
+        auto backend = std::make_unique<FakePlaybackBackend>();
+        FakePlaybackBackend *backendView = backend.get();
+        AudioEngine engine(std::move(backend));
+
+        engine.setVolume(1.5f);
+        QCOMPARE(backendView->volume(), 1.0f);
+        engine.setVolume(-0.5f);
+        QCOMPARE(backendView->volume(), 0.0f);
+    }
+};
+
+QTEST_GUILESS_MAIN(AudioEngineTest)
+
+#include "audioengine_test.moc"

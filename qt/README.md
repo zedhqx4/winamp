@@ -17,17 +17,19 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Track title from media metadata, falling back to the file name.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
+- Unit tests for playlist handling, navigation, repeat modes, removal and volume.
 - Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected).
 
 The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The current Qt Multimedia adapter is a bootstrap backend, not the final low-level audio pipeline for DSP, visualization or classic Winamp plug-in compatibility.
 
 ## Build
 
-Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.4+ with the Widgets and Multimedia modules.
+Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.4+ with the Widgets, Multimedia and Test modules.
 
 ```sh
 cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
 cmake --build build/qt --parallel
+ctest --test-dir build/qt --output-on-failure
 ```
 
 On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`.

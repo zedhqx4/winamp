@@ -11,6 +11,7 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
 include(GNUInstallDirs)
+include(CTest)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Multimedia)
 
 qt_add_executable(linamp
@@ -47,3 +48,23 @@ install(TARGETS linamp
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+
+if(BUILD_TESTING)
+    find_package(Qt6 6.4 REQUIRED COMPONENTS Test)
+
+    qt_add_executable(linamp_tests
+        tests/audioengine_test.cpp
+        src/playbackbackend.h
+        src/audioengine.h
+        src/audioengine.cpp
+        src/qtmultimediabackend.h
+        src/qtmultimediabackend.cpp
+    )
+
+    target_link_libraries(linamp_tests PRIVATE
+        Qt6::Test
+        Qt6::Multimedia
+    )
+
+    add_test(NAME audioengine COMMAND linamp_tests)
+endif()
