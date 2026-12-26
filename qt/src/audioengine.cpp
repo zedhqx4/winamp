@@ -246,7 +246,7 @@ void AudioEngine::clearPlaylist()
     m_currentIndex = -1;
     emit playlistChanged();
     emit currentTrackChanged(-1, QUrl());
-    emit metadataChanged(QString());
+    emit metadataChanged(TrackMetadata{});
 }
 
 int AudioEngine::trackCount() const
