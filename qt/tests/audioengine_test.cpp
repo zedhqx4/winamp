@@ -443,6 +443,21 @@ private slots:
         backend.setSource(QUrl::fromLocalFile(path));
         backend.play();
 
+        QTRY_VERIFY_WITH_TIMEOUT(backend.position() > 0 || !errorSpy.isEmpty(), 3000);
+        QVERIFY2(errorSpy.isEmpty(),
+                 errorSpy.isEmpty() ? "" : qPrintable(errorSpy.constFirst().constFirst().toString()));
+
+        backend.pause();
+        QCOMPARE(backend.state(), PlaybackBackend::State::Paused);
+        const qint64 pausedPosition = backend.position();
+        QTest::qWait(100);
+        QCOMPARE(backend.position(), pausedPosition);
+
+        backend.seek(250);
+        QCOMPARE(backend.position(), qint64(250));
+        QCOMPARE(backend.state(), PlaybackBackend::State::Paused);
+        backend.play();
+
         QTRY_VERIFY_WITH_TIMEOUT(endSpy.count() > 0 || !errorSpy.isEmpty(), 5000);
         QVERIFY2(errorSpy.isEmpty(),
                  errorSpy.isEmpty() ? "" : qPrintable(errorSpy.constFirst().constFirst().toString()));
