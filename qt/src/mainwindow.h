@@ -30,6 +30,7 @@ private:
     QString sessionPlaylistPath() const;
     void addFiles();
     void addFolder();
+    void openLocation();
     void openPlaylist();
     void savePlaylist();
     void removeSelectedTrack();

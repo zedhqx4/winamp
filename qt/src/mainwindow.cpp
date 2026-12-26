@@ -11,6 +11,7 @@
 #include <QFileInfo>
 #include <QFont>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QKeySequence>
 #include <QLabel>
 #include <QListWidget>
@@ -173,6 +174,7 @@ void MainWindow::buildMenus()
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
     QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
     QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
+    QAction *openLocationAction = fileMenu->addAction(QStringLiteral("Open &URL…"));
     fileMenu->addSeparator();
     QAction *openPlaylistAction = fileMenu->addAction(QStringLiteral("&Open playlist…"));
     QAction *savePlaylistAction = fileMenu->addAction(QStringLiteral("&Save playlist as…"));
@@ -184,6 +186,7 @@ void MainWindow::buildMenus()
 
     connect(addFilesAction, &QAction::triggered, this, &MainWindow::addFiles);
     connect(addFolderAction, &QAction::triggered, this, &MainWindow::addFolder);
+    connect(openLocationAction, &QAction::triggered, this, &MainWindow::openLocation);
     connect(openPlaylistAction, &QAction::triggered, this, &MainWindow::openPlaylist);
     connect(savePlaylistAction, &QAction::triggered, this, &MainWindow::savePlaylist);
     connect(removeAction, &QAction::triggered, this, &MainWindow::removeSelectedTrack);
@@ -250,6 +253,26 @@ void MainWindow::addFolder()
         m_engine.addFolder(path);
 }
 
+void MainWindow::openLocation()
+{
+    bool accepted = false;
+    const QString input = QInputDialog::getText(
+        this, QStringLiteral("Open URL"),
+        QStringLiteral("HTTP or HTTPS stream URL:"),
+        QLineEdit::Normal, QString(), &accepted).trimmed();
+    if (!accepted || input.isEmpty())
+        return;
+
+    const QUrl url = QUrl::fromUserInput(input);
+    if (!url.isValid() || (url.scheme() != QStringLiteral("http")
+                           && url.scheme() != QStringLiteral("https"))) {
+        QMessageBox::warning(this, QStringLiteral("Linamp"),
+                             QStringLiteral("Enter a valid HTTP or HTTPS URL."));
+        return;
+    }
+    m_engine.addUrls({url});
+}
+
 void MainWindow::openPlaylist()
 {
     const QString path = QFileDialog::getOpenFileName(
@@ -287,10 +310,9 @@ void MainWindow::refreshPlaylist()
 {
     m_playlist->clear();
     for (int i = 0; i < m_engine.trackCount(); ++i) {
-        const QString path = m_engine.trackAt(i).toLocalFile();
         m_playlist->addItem(QStringLiteral("%1. %2")
                             .arg(i + 1)
-                            .arg(QFileInfo(path).completeBaseName()));
+                            .arg(m_engine.displayNameAt(i)));
     }
     if (m_engine.currentIndex() >= 0)
         m_playlist->setCurrentRow(m_engine.currentIndex());
@@ -304,8 +326,8 @@ void MainWindow::updateCurrentTrack(int index, const QUrl &url)
         return;
     }
     m_playlist->setCurrentRow(index);
-    m_trackLabel->setText(QFileInfo(url.toLocalFile()).completeBaseName());
-    statusBar()->showMessage(url.toLocalFile());
+    m_trackLabel->setText(m_engine.displayNameAt(index));
+    statusBar()->showMessage(url.toString());
 }
 
 void MainWindow::updatePosition(qint64 position)
@@ -361,6 +383,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent *event)
 void MainWindow::dropEvent(QDropEvent *event)
 {
     QStringList paths;
+    QList<QUrl> urls;
     for (const QUrl &url : event->mimeData()->urls()) {
         if (url.isLocalFile()) {
             const QFileInfo info(url.toLocalFile());
@@ -368,9 +391,12 @@ void MainWindow::dropEvent(QDropEvent *event)
                 m_engine.addFolder(info.absoluteFilePath());
             else
                 paths.push_back(info.absoluteFilePath());
+        } else {
+            urls.push_back(url);
         }
     }
     m_engine.addFiles(paths);
+    m_engine.addUrls(urls);
     event->acceptProposedAction();
 }
 

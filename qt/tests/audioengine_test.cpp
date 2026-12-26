@@ -136,6 +136,24 @@ private slots:
                  QStringLiteral("two.ogg"));
     }
 
+    void loadsHttpStreamEntriesFromM3u()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString playlistPath = directory.filePath(QStringLiteral("radio.m3u"));
+        QFile playlist(playlistPath);
+        QVERIFY(playlist.open(QIODevice::WriteOnly | QIODevice::Text));
+        playlist.write("#EXTM3U\n#EXTINF:-1,Example Radio\nhttps://radio.example.test/live.mp3\n");
+        playlist.close();
+
+        AudioEngine engine(std::make_unique<FakePlaybackBackend>());
+        QVERIFY(engine.loadPlaylist(playlistPath));
+        QCOMPARE(engine.trackCount(), 1);
+        QCOMPARE(engine.trackAt(0).scheme(), QStringLiteral("https"));
+        QCOMPARE(engine.trackAt(0).host(), QStringLiteral("radio.example.test"));
+        QCOMPARE(engine.displayNameAt(0), QStringLiteral("Example Radio"));
+    }
+
     void navigatesAndSeeks()
     {
         QTemporaryDir directory;

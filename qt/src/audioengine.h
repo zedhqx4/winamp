@@ -2,6 +2,7 @@
 
 #include "playbackbackend.h"
 
+#include <QList>
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
@@ -25,6 +26,7 @@ public:
                          QObject *parent = nullptr);
 
     void addFiles(const QStringList &paths);
+    void addUrls(const QList<QUrl> &urls, const QStringList &displayNames = {});
     void addFolder(const QString &path);
     bool loadPlaylist(const QString &path);
     bool savePlaylist(const QString &path) const;
@@ -34,6 +36,7 @@ public:
     int trackCount() const;
     int currentIndex() const;
     QUrl trackAt(int index) const;
+    QString displayNameAt(int index) const;
     QString currentTitle() const;
 
     void play();
@@ -73,6 +76,7 @@ private:
 
     std::unique_ptr<PlaybackBackend> m_backend;
     QVector<QUrl> m_playlist;
+    QStringList m_displayNames;
     int m_currentIndex = -1;
     bool m_shuffle = false;
     RepeatMode m_repeat = RepeatMode::Off;

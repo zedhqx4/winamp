@@ -27,6 +27,12 @@ const QStringList &audioNameFilters()
     };
     return filters;
 }
+
+bool isHttpUrl(const QUrl &url)
+{
+    return url.scheme().compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0
+        || url.scheme().compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0;
+}
 }
 
 AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *parent)
@@ -52,23 +58,49 @@ AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *pare
 
 void AudioEngine::addFiles(const QStringList &paths)
 {
-    QSet<QString> known;
-    for (const QUrl &url : std::as_const(m_playlist))
-        known.insert(url.toLocalFile());
-
-    bool changed = false;
+    QList<QUrl> urls;
+    urls.reserve(paths.size());
     for (const QString &path : paths) {
         const QFileInfo info(path);
         if (!info.exists() || !info.isFile())
             continue;
-
         const QString absolutePath = info.canonicalFilePath().isEmpty()
             ? info.absoluteFilePath() : info.canonicalFilePath();
-        if (known.contains(absolutePath))
+        urls.push_back(QUrl::fromLocalFile(absolutePath));
+    }
+    addUrls(urls);
+}
+
+void AudioEngine::addUrls(const QList<QUrl> &urls, const QStringList &displayNames)
+{
+    QSet<QString> known;
+    for (const QUrl &url : std::as_const(m_playlist))
+        known.insert(url.toString(QUrl::FullyEncoded));
+
+    bool changed = false;
+    for (qsizetype i = 0; i < urls.size(); ++i) {
+        QUrl url = urls.at(i);
+        if (url.isLocalFile()) {
+            const QFileInfo info(url.toLocalFile());
+            if (!info.exists() || !info.isFile())
+                continue;
+            const QString absolutePath = info.canonicalFilePath().isEmpty()
+                ? info.absoluteFilePath() : info.canonicalFilePath();
+            url = QUrl::fromLocalFile(absolutePath);
+        } else if (!isHttpUrl(url) || url.host().isEmpty()) {
+            continue;
+        }
+
+        const QString key = url.toString(QUrl::FullyEncoded);
+        if (known.contains(key))
             continue;
 
-        known.insert(absolutePath);
-        m_playlist.push_back(QUrl::fromLocalFile(absolutePath));
+        known.insert(key);
+        m_playlist.push_back(url);
+        const QString suppliedName = i < displayNames.size()
+            ? displayNames.at(i).trimmed() : QString();
+        m_displayNames.push_back(suppliedName.isEmpty()
+            ? titleForUrl(url) : suppliedName);
         changed = true;
     }
 
@@ -93,21 +125,39 @@ bool AudioEngine::loadPlaylist(const QString &path)
         return false;
 
     const QDir playlistDirectory(QFileInfo(path).absolutePath());
-    QStringList paths;
+    QList<QUrl> urls;
+    QStringList names;
+    QString pendingName;
     QTextStream stream(&file);
     while (!stream.atEnd()) {
         const QString line = stream.readLine().trimmed();
-        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+        if (line.isEmpty())
             continue;
 
-        const QFileInfo entryInfo(line);
-        paths.push_back(entryInfo.isAbsolute()
-            ? entryInfo.absoluteFilePath()
-            : playlistDirectory.absoluteFilePath(line));
+        if (line.startsWith(QStringLiteral("#EXTINF:"), Qt::CaseInsensitive)) {
+            const qsizetype comma = line.indexOf(QLatin1Char(','));
+            pendingName = comma >= 0 ? line.mid(comma + 1).trimmed() : QString();
+            continue;
+        }
+        if (line.startsWith(QLatin1Char('#')))
+            continue;
+
+        const QUrl candidate(line);
+        if (candidate.isLocalFile() || isHttpUrl(candidate)) {
+            urls.push_back(candidate);
+        } else {
+            const QFileInfo entryInfo(line);
+            const QString resolvedPath = entryInfo.isAbsolute()
+                ? entryInfo.absoluteFilePath()
+                : playlistDirectory.absoluteFilePath(line);
+            urls.push_back(QUrl::fromLocalFile(resolvedPath));
+        }
+        names.push_back(pendingName);
+        pendingName.clear();
     }
 
     clearPlaylist();
-    addFiles(paths);
+    addUrls(urls, names);
     return true;
 }
 
@@ -120,9 +170,14 @@ bool AudioEngine::savePlaylist(const QString &path) const
     const QDir playlistDirectory(QFileInfo(path).absolutePath());
     QTextStream stream(&file);
     stream << QStringLiteral("#EXTM3U\n");
-    for (const QUrl &url : m_playlist) {
+    for (qsizetype i = 0; i < m_playlist.size(); ++i) {
+        stream << QStringLiteral("#EXTINF:-1,") << m_displayNames.at(i)
+               << QLatin1Char('\n');
+        const QUrl &url = m_playlist.at(i);
         if (url.isLocalFile())
             stream << playlistDirectory.relativeFilePath(url.toLocalFile()) << QLatin1Char('\n');
+        else
+            stream << url.toString(QUrl::FullyEncoded) << QLatin1Char('\n');
     }
     stream.flush();
     return stream.status() == QTextStream::Ok;
@@ -144,6 +199,7 @@ bool AudioEngine::removeTrack(int index)
     }
 
     m_playlist.removeAt(index);
+    m_displayNames.removeAt(index);
     emit playlistChanged();
     return true;
 }
@@ -153,6 +209,7 @@ void AudioEngine::clearPlaylist()
     m_backend->stop();
     m_backend->setSource(QUrl());
     m_playlist.clear();
+    m_displayNames.clear();
     m_currentIndex = -1;
     emit playlistChanged();
     emit currentTrackChanged(-1, QUrl());
@@ -174,17 +231,26 @@ QUrl AudioEngine::trackAt(int index) const
     return index >= 0 && index < m_playlist.size() ? m_playlist.at(index) : QUrl();
 }
 
+QString AudioEngine::displayNameAt(int index) const
+{
+    return index >= 0 && index < m_displayNames.size()
+        ? m_displayNames.at(index) : QString();
+}
+
 QString AudioEngine::currentTitle() const
 {
     const QString title = m_backend->metadataTitle();
     if (!title.isEmpty())
         return title;
-    return m_currentIndex >= 0 ? titleForUrl(m_playlist.at(m_currentIndex)) : QString();
+    return displayNameAt(m_currentIndex);
 }
 
 QString AudioEngine::titleForUrl(const QUrl &url) const
 {
-    return QFileInfo(url.toLocalFile()).completeBaseName();
+    if (url.isLocalFile())
+        return QFileInfo(url.toLocalFile()).completeBaseName();
+    const QString fileName = url.fileName();
+    return fileName.isEmpty() ? url.host() : fileName;
 }
 
 void AudioEngine::play()
@@ -217,7 +283,7 @@ void AudioEngine::playIndex(int index)
     m_currentIndex = index;
     m_backend->setSource(m_playlist.at(index));
     emit currentTrackChanged(m_currentIndex, m_playlist.at(index));
-    emit metadataChanged(titleForUrl(m_playlist.at(index)));
+    emit metadataChanged(displayNameAt(index));
     m_backend->play();
 }
 
