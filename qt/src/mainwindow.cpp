@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "equalizerdialog.h"
 
 #include <QAction>
 #include <QAbstractItemView>
@@ -260,9 +261,12 @@ void MainWindow::buildMenus()
     QAction *playAction = playbackMenu->addAction(QStringLiteral("Play / Pause"));
     QAction *previousAction = playbackMenu->addAction(QStringLiteral("Previous track"));
     QAction *nextAction = playbackMenu->addAction(QStringLiteral("Next track"));
+    playbackMenu->addSeparator();
+    QAction *equalizerAction = playbackMenu->addAction(QStringLiteral("&Equalizer…"));
     connect(playAction, &QAction::triggered, m_playButton, &QPushButton::click);
     connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
     connect(nextAction, &QAction::triggered, &m_engine, &AudioEngine::next);
+    connect(equalizerAction, &QAction::triggered, this, &MainWindow::openEqualizer);
 }
 
 void MainWindow::restoreSession()
@@ -277,6 +281,15 @@ void MainWindow::restoreSession()
     m_engine.setRepeatMode(static_cast<AudioEngine::RepeatMode>(repeat));
     updateRepeatButton(m_engine.repeatMode());
 
+    EqualizerSettings equalizer;
+    equalizer.enabled = settings.value(QStringLiteral("equalizer/enabled"), false).toBool();
+    equalizer.preampDb = settings.value(QStringLiteral("equalizer/preamp"), 0.0).toFloat();
+    for (int i = 0; i < EqualizerSettings::BandCount; ++i) {
+        equalizer.bandsDb[static_cast<size_t>(i)] = settings.value(
+            QStringLiteral("equalizer/band%1").arg(i), 0.0).toFloat();
+    }
+    m_engine.setEqualizerSettings(equalizer);
+
     const QString playlistPath = sessionPlaylistPath();
     if (QFileInfo::exists(playlistPath))
         m_engine.loadPlaylist(playlistPath);
@@ -288,6 +301,14 @@ void MainWindow::saveSession()
     settings.setValue(QStringLiteral("volume"), m_volumeSlider->value());
     settings.setValue(QStringLiteral("shuffle"), m_engine.shuffleEnabled());
     settings.setValue(QStringLiteral("repeat"), static_cast<int>(m_engine.repeatMode()));
+
+    const EqualizerSettings equalizer = m_engine.equalizerSettings();
+    settings.setValue(QStringLiteral("equalizer/enabled"), equalizer.enabled);
+    settings.setValue(QStringLiteral("equalizer/preamp"), equalizer.preampDb);
+    for (int i = 0; i < EqualizerSettings::BandCount; ++i) {
+        settings.setValue(QStringLiteral("equalizer/band%1").arg(i),
+                          equalizer.bandsDb[static_cast<size_t>(i)]);
+    }
 
     const QString playlistPath = sessionPlaylistPath();
     QDir().mkpath(QFileInfo(playlistPath).absolutePath());
@@ -335,6 +356,13 @@ void MainWindow::openLocation()
         return;
     }
     m_engine.addUrls({url});
+}
+
+
+void MainWindow::openEqualizer()
+{
+    EqualizerDialog dialog(&m_engine, this);
+    dialog.exec();
 }
 
 void MainWindow::openPlaylist()

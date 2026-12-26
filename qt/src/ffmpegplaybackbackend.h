@@ -58,6 +58,8 @@ public:
     void stop() override;
     void seek(qint64 position) override;
     void setVolume(float volume) override;
+    void setEqualizerSettings(const EqualizerSettings &settings) override;
+    EqualizerSettings equalizerSettings() const override;
 
     State state() const override;
     qint64 position() const override;
@@ -77,6 +79,7 @@ private:
     PcmBufferDevice m_pcmDevice;
     QAudioSink *m_sink = nullptr;
     QAudioFormat m_outputFormat;
+    PcmEqualizer m_equalizer;
     QTimer m_pollTimer;
 
     std::thread m_worker;

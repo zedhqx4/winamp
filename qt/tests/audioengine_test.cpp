@@ -1,6 +1,7 @@
 #include "audioengine.h"
 #include "ffmpegdecoder.h"
 #include "ffmpegplaybackbackend.h"
+#include "pcmequalizer.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -464,6 +465,67 @@ private slots:
         QCOMPARE(endSpy.count(), 1);
         QCOMPARE(backend.state(), PlaybackBackend::State::Stopped);
         QVERIFY(backend.position() >= 450);
+    }
+
+
+    void equalizerBypassLeavesPcmUnchanged()
+    {
+        PcmEqualizer equalizer;
+        equalizer.configure(48000, 1, QAudioFormat::Int16);
+
+        QByteArray pcm(4800 * 2, '\\0');
+        for (int i = 0; i < 4800; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * 1000.0 * i / 48000.0;
+            const qint16 sample = static_cast<qint16>(std::sin(phase) * 7000.0);
+            qToLittleEndian(static_cast<quint16>(sample),
+                            reinterpret_cast<uchar *>(pcm.data() + i * 2));
+        }
+
+        const QByteArray original = pcm;
+        equalizer.process(pcm);
+        QCOMPARE(pcm, original);
+    }
+
+    void equalizerBoostsConfiguredBandAndClampsSettings()
+    {
+        PcmEqualizer equalizer;
+        equalizer.configure(48000, 1, QAudioFormat::Int16);
+
+        QByteArray pcm(4800 * 2, '\\0');
+        for (int i = 0; i < 4800; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * 1000.0 * i / 48000.0;
+            const qint16 sample = static_cast<qint16>(std::sin(phase) * 7000.0);
+            qToLittleEndian(static_cast<quint16>(sample),
+                            reinterpret_cast<uchar *>(pcm.data() + i * 2));
+        }
+
+        auto rms = [](const QByteArray &data) {
+            double sum = 0.0;
+            const int sampleCount = data.size() / 2;
+            for (int i = 0; i < sampleCount; ++i) {
+                const qint16 sample = qFromLittleEndian<qint16>(
+                    reinterpret_cast<const uchar *>(data.constData() + i * 2));
+                const double normalized = static_cast<double>(sample) / 32768.0;
+                sum += normalized * normalized;
+            }
+            return std::sqrt(sum / sampleCount);
+        };
+
+        const double inputRms = rms(pcm);
+        EqualizerSettings settings;
+        settings.enabled = true;
+        settings.bandsDb[5] = 6.0f; // 1 kHz
+        equalizer.setSettings(settings);
+        equalizer.process(pcm);
+
+        QVERIFY(rms(pcm) > inputRms * 1.7);
+
+        settings.preampDb = 30.0f;
+        settings.bandsDb[5] = -30.0f;
+        equalizer.setSettings(settings);
+        const EqualizerSettings clamped = equalizer.settings();
+        QCOMPARE(clamped.preampDb, 12.0f);
+        QCOMPARE(clamped.bandsDb[5], -12.0f);
     }
 
     void clampsVolume()

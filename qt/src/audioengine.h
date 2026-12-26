@@ -48,6 +48,8 @@ public:
     void previous();
     void seek(qint64 position);
     void setVolume(float volume);
+    void setEqualizerSettings(const EqualizerSettings &settings);
+    EqualizerSettings equalizerSettings() const;
 
     bool isPlaying() const;
     qint64 position() const;
@@ -69,6 +71,7 @@ signals:
     void errorOccurred(const QString &message);
     void repeatModeChanged(AudioEngine::RepeatMode mode);
     void shuffleChanged(bool enabled);
+    void equalizerChanged();
 
 private:
     void handleEndOfMedia();

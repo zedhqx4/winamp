@@ -77,6 +77,10 @@ endif()
 qt_add_executable(linamp
     src/main.cpp
     src/playbackbackend.h
+    src/pcmequalizer.h
+    src/pcmequalizer.cpp
+    src/equalizerdialog.h
+    src/equalizerdialog.cpp
     src/ffmpegdecoder.h
     src/ffmpegdecoder.cpp
     src/ffmpegplaybackbackend.h
@@ -128,6 +132,8 @@ if(BUILD_TESTING)
     qt_add_executable(linamp_tests
         tests/audioengine_test.cpp
         src/playbackbackend.h
+        src/pcmequalizer.h
+        src/pcmequalizer.cpp
         src/audioengine.h
         src/audioengine.cpp
         src/ffmpegdecoder.h

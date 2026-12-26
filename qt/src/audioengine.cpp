@@ -370,6 +370,17 @@ void AudioEngine::setVolume(float volume)
     m_backend->setVolume(volume);
 }
 
+void AudioEngine::setEqualizerSettings(const EqualizerSettings &settings)
+{
+    m_backend->setEqualizerSettings(settings);
+    emit equalizerChanged();
+}
+
+EqualizerSettings AudioEngine::equalizerSettings() const
+{
+    return m_backend->equalizerSettings();
+}
+
 bool AudioEngine::isPlaying() const
 {
     return m_backend->state() == PlaybackBackend::State::Playing;

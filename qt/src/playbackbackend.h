@@ -1,5 +1,7 @@
 #pragma once
 
+#include "pcmequalizer.h"
+
 #include <QObject>
 #include <QUrl>
 
@@ -24,6 +26,8 @@ public:
     virtual void stop() = 0;
     virtual void seek(qint64 position) = 0;
     virtual void setVolume(float volume) = 0;
+    virtual void setEqualizerSettings(const EqualizerSettings &settings) = 0;
+    virtual EqualizerSettings equalizerSettings() const = 0;
 
     virtual State state() const = 0;
     virtual qint64 position() const = 0;

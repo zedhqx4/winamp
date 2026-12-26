@@ -33,6 +33,7 @@ private:
     void addFiles();
     void addFolder();
     void openLocation();
+    void openEqualizer();
     void openPlaylist();
     void savePlaylist();
     void removeSelectedTrack();

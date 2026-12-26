@@ -361,6 +361,16 @@ void FfmpegPlaybackBackend::setVolume(float volume)
         m_sink->setVolume(m_volume);
 }
 
+void FfmpegPlaybackBackend::setEqualizerSettings(const EqualizerSettings &settings)
+{
+    m_equalizer.setSettings(settings);
+}
+
+EqualizerSettings FfmpegPlaybackBackend::equalizerSettings() const
+{
+    return m_equalizer.settings();
+}
+
 PlaybackBackend::State FfmpegPlaybackBackend::state() const
 {
     return m_state.load(std::memory_order_relaxed);
@@ -496,6 +506,9 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
         QMutexLocker locker(&m_metadataMutex);
         m_metadataTitle = title;
     }
+    m_equalizer.configure(m_outputFormat.sampleRate(),
+                          m_outputFormat.channelCount(),
+                          m_outputFormat.sampleFormat());
     m_durationMs.store(durationMs, std::memory_order_relaxed);
     emit metadataChanged(title);
     emit durationChanged(durationMs);
@@ -527,6 +540,8 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
         if (result == FfmpegDecoder::Result::Frame) {
             if (pcm.isEmpty())
                 continue;
+
+            m_equalizer.process(pcm);
 
             if (!m_pcmDevice.writePcm(pcm, m_stopRequested, m_paused,
                                       m_decodeGeneration, frameGeneration)) {
