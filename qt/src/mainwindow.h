@@ -25,6 +25,9 @@ private:
     void buildMenus();
     void addFiles();
     void addFolder();
+    void openPlaylist();
+    void savePlaylist();
+    void removeSelectedTrack();
     void refreshPlaylist();
     void updateCurrentTrack(int index, const QUrl &url);
     void updatePosition(qint64 position);

@@ -1,18 +1,21 @@
 # Linamp Qt client
 
-This is the first native Qt 6 desktop client in the `linamp` branch. It is deliberately isolated from the legacy Win32 solution while the platform-independent playback and metadata boundaries are mapped.
+This is the first native Qt 6 desktop client in the `linamp` branch. It is isolated from the legacy Win32 solution so the new desktop application can be built and exercised without the original Visual Studio toolchain.
 
-## Current scope
+## Implemented
 
 - Native Qt Widgets application.
 - Audio playback through Qt Multimedia (`QMediaPlayer` + `QAudioOutput`).
-- Add individual files or recursively scan a folder.
+- Add individual audio files or recursively scan a folder.
 - Drag and drop local files and folders.
 - Playlist selection and double-click playback.
+- M3U playlist import/export, with relative paths on save.
+- Remove the selected track and clear the playlist.
 - Play, pause, stop, previous, next, seek and volume.
 - Shuffle and repeat off / all / one.
-- Basic track title display and playback error reporting.
-- Keyboard shortcuts: Space (play/pause), N (next), P (previous).
+- Track title from media metadata, falling back to the file name.
+- Playback error reporting.
+- Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected).
 
 The Qt Multimedia backend is selected by Qt for the host platform. The UI does not call Win32, Cocoa, WASAPI, CoreAudio, ALSA or PipeWire APIs directly. This is an intentional seam: a dedicated playback backend can replace the current Qt Multimedia adapter without rewriting the UI.
 
@@ -25,7 +28,7 @@ cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
 cmake --build build/qt --parallel
 ```
 
-On Arch Linux, the relevant system packages are `cmake`, `ninja` (optional), `qt6-base` and `qt6-multimedia`.
+On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`.
 
 ## Important boundaries
 

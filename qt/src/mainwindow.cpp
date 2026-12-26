@@ -13,6 +13,7 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
 #include <QShortcut>
@@ -42,8 +43,13 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::updatePlaybackState);
     connect(&m_engine, &AudioEngine::metadataChanged, this,
             [this](const QString &title) {
-                if (!title.isEmpty())
-                    m_trackLabel->setText(title);
+                if (title.isEmpty())
+                    return;
+                m_trackLabel->setText(title);
+                const int index = m_engine.currentIndex();
+                if (index >= 0 && index < m_playlist->count())
+                    m_playlist->item(index)->setText(
+                        QStringLiteral("%1. %2").arg(index + 1).arg(title));
             });
     connect(&m_engine, &AudioEngine::errorOccurred, this,
             [this](const QString &message) {
@@ -152,6 +158,8 @@ void MainWindow::buildUi()
     connect(next, &QShortcut::activated, &m_engine, &AudioEngine::next);
     auto *previous = new QShortcut(QKeySequence(Qt::Key_P), this);
     connect(previous, &QShortcut::activated, &m_engine, &AudioEngine::previous);
+    auto *remove = new QShortcut(QKeySequence::Delete, this);
+    connect(remove, &QShortcut::activated, this, &MainWindow::removeSelectedTrack);
 }
 
 void MainWindow::buildMenus()
@@ -160,12 +168,19 @@ void MainWindow::buildMenus()
     QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
     QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
     fileMenu->addSeparator();
+    QAction *openPlaylistAction = fileMenu->addAction(QStringLiteral("&Open playlist…"));
+    QAction *savePlaylistAction = fileMenu->addAction(QStringLiteral("&Save playlist as…"));
+    fileMenu->addSeparator();
+    QAction *removeAction = fileMenu->addAction(QStringLiteral("&Remove selected track"));
     QAction *clearAction = fileMenu->addAction(QStringLiteral("&Clear playlist"));
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
 
     connect(addFilesAction, &QAction::triggered, this, &MainWindow::addFiles);
     connect(addFolderAction, &QAction::triggered, this, &MainWindow::addFolder);
+    connect(openPlaylistAction, &QAction::triggered, this, &MainWindow::openPlaylist);
+    connect(savePlaylistAction, &QAction::triggered, this, &MainWindow::savePlaylist);
+    connect(removeAction, &QAction::triggered, this, &MainWindow::removeSelectedTrack);
     connect(clearAction, &QAction::triggered, &m_engine, &AudioEngine::clearPlaylist);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
@@ -192,6 +207,39 @@ void MainWindow::addFolder()
         this, QStringLiteral("Add folder"));
     if (!path.isEmpty())
         m_engine.addFolder(path);
+}
+
+void MainWindow::openPlaylist()
+{
+    const QString path = QFileDialog::getOpenFileName(
+        this, QStringLiteral("Open playlist"), QString(),
+        QStringLiteral("M3U playlists (*.m3u *.m3u8);;All files (*)"));
+    if (path.isEmpty())
+        return;
+    if (!m_engine.loadPlaylist(path))
+        QMessageBox::warning(this, QStringLiteral("Linamp"),
+                             QStringLiteral("The playlist could not be opened."));
+}
+
+void MainWindow::savePlaylist()
+{
+    QString path = QFileDialog::getSaveFileName(
+        this, QStringLiteral("Save playlist"), QStringLiteral("playlist.m3u"),
+        QStringLiteral("M3U playlists (*.m3u)"));
+    if (path.isEmpty())
+        return;
+    if (!path.endsWith(QStringLiteral(".m3u"), Qt::CaseInsensitive))
+        path += QStringLiteral(".m3u");
+    if (!m_engine.savePlaylist(path))
+        QMessageBox::warning(this, QStringLiteral("Linamp"),
+                             QStringLiteral("The playlist could not be saved."));
+}
+
+void MainWindow::removeSelectedTrack()
+{
+    const int row = m_playlist->currentRow();
+    if (row >= 0)
+        m_engine.removeTrack(row);
 }
 
 void MainWindow::refreshPlaylist()

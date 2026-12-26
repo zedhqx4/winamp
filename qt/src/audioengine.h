@@ -3,6 +3,7 @@
 #include <QAudioOutput>
 #include <QMediaPlayer>
 #include <QObject>
+#include <QStringList>
 #include <QUrl>
 #include <QVector>
 
@@ -22,6 +23,9 @@ public:
 
     void addFiles(const QStringList &paths);
     void addFolder(const QString &path);
+    bool loadPlaylist(const QString &path);
+    bool savePlaylist(const QString &path) const;
+    bool removeTrack(int index);
     void clearPlaylist();
 
     int trackCount() const;

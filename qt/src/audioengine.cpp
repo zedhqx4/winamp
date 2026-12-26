@@ -2,10 +2,12 @@
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QMediaMetaData>
 #include <QRandomGenerator>
 #include <QSet>
+#include <QTextStream>
 
 #include <utility>
 
@@ -86,6 +88,68 @@ void AudioEngine::addFolder(const QString &path)
     while (it.hasNext())
         paths.push_back(it.next());
     addFiles(paths);
+}
+
+bool AudioEngine::loadPlaylist(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return false;
+
+    const QDir playlistDirectory(QFileInfo(path).absolutePath());
+    QStringList paths;
+    QTextStream stream(&file);
+    while (!stream.atEnd()) {
+        const QString line = stream.readLine().trimmed();
+        if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
+            continue;
+
+        const QFileInfo entryInfo(line);
+        paths.push_back(entryInfo.isAbsolute()
+            ? entryInfo.absoluteFilePath()
+            : playlistDirectory.absoluteFilePath(line));
+    }
+
+    clearPlaylist();
+    addFiles(paths);
+    return true;
+}
+
+bool AudioEngine::savePlaylist(const QString &path) const
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate))
+        return false;
+
+    const QDir playlistDirectory(QFileInfo(path).absolutePath());
+    QTextStream stream(&file);
+    stream << QStringLiteral("#EXTM3U\n");
+    for (const QUrl &url : m_playlist) {
+        if (url.isLocalFile())
+            stream << playlistDirectory.relativeFilePath(url.toLocalFile()) << QLatin1Char('\n');
+    }
+    return stream.status() == QTextStream::Ok;
+}
+
+bool AudioEngine::removeTrack(int index)
+{
+    if (index < 0 || index >= m_playlist.size())
+        return false;
+
+    const bool removingCurrent = index == m_currentIndex;
+    if (removingCurrent) {
+        m_player.stop();
+        m_player.setSource(QUrl());
+        m_currentIndex = -1;
+        emit currentTrackChanged(-1, QUrl());
+        emit metadataChanged(QString());
+    } else if (index < m_currentIndex) {
+        --m_currentIndex;
+    }
+
+    m_playlist.removeAt(index);
+    emit playlistChanged();
+    return true;
 }
 
 void AudioEngine::clearPlaylist()
