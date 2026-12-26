@@ -204,6 +204,30 @@ bool AudioEngine::removeTrack(int index)
     return true;
 }
 
+bool AudioEngine::moveTrack(int from, int to)
+{
+    if (from < 0 || from >= m_playlist.size()
+        || to < 0 || to >= m_playlist.size())
+        return false;
+    if (from == to)
+        return true;
+
+    const QUrl url = m_playlist.takeAt(from);
+    const QString name = m_displayNames.takeAt(from);
+    m_playlist.insert(to, url);
+    m_displayNames.insert(to, name);
+
+    if (m_currentIndex == from)
+        m_currentIndex = to;
+    else if (from < m_currentIndex && to >= m_currentIndex)
+        --m_currentIndex;
+    else if (from > m_currentIndex && to <= m_currentIndex)
+        ++m_currentIndex;
+
+    emit playlistChanged();
+    return true;
+}
+
 void AudioEngine::clearPlaylist()
 {
     m_backend->stop();

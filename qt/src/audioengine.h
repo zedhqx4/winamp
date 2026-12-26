@@ -31,6 +31,7 @@ public:
     bool loadPlaylist(const QString &path);
     bool savePlaylist(const QString &path) const;
     bool removeTrack(int index);
+    bool moveTrack(int from, int to);
     void clearPlaylist();
 
     int trackCount() const;

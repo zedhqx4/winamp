@@ -154,6 +154,31 @@ private slots:
         QCOMPARE(engine.displayNameAt(0), QStringLiteral("Example Radio"));
     }
 
+    void movesTracksAndKeepsCurrentTrack()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString first = createFile(directory, QStringLiteral("first.mp3"));
+        const QString second = createFile(directory, QStringLiteral("second.mp3"));
+        const QString third = createFile(directory, QStringLiteral("third.mp3"));
+
+        AudioEngine engine(std::make_unique<FakePlaybackBackend>());
+        engine.addFiles({first, second, third});
+        engine.playIndex(1);
+
+        QVERIFY(engine.moveTrack(0, 2));
+        QCOMPARE(engine.currentIndex(), 0);
+        QCOMPARE(QFileInfo(engine.trackAt(0).toLocalFile()).fileName(),
+                 QStringLiteral("second.mp3"));
+
+        QVERIFY(engine.moveTrack(0, 2));
+        QCOMPARE(engine.currentIndex(), 2);
+        QCOMPARE(QFileInfo(engine.trackAt(2).toLocalFile()).fileName(),
+                 QStringLiteral("second.mp3"));
+        QVERIFY(!engine.moveTrack(-1, 0));
+        QVERIFY(!engine.moveTrack(0, 3));
+    }
+
     void navigatesAndSeeks()
     {
         QTemporaryDir directory;

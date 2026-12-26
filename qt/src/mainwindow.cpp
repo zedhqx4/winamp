@@ -86,6 +86,22 @@ void MainWindow::buildUi()
     m_playlist->setAlternatingRowColors(true);
     layout->addWidget(m_playlist, 1);
 
+    auto *playlistControls = new QHBoxLayout;
+    auto *moveUpButton = new QPushButton(QStringLiteral("Move up"), central);
+    auto *moveDownButton = new QPushButton(QStringLiteral("Move down"), central);
+    auto *removeButton = new QPushButton(QStringLiteral("Remove"), central);
+    playlistControls->addWidget(moveUpButton);
+    playlistControls->addWidget(moveDownButton);
+    playlistControls->addWidget(removeButton);
+    playlistControls->addStretch();
+    layout->addLayout(playlistControls);
+    connect(moveUpButton, &QPushButton::clicked, this,
+            [this] { moveSelectedTrack(-1); });
+    connect(moveDownButton, &QPushButton::clicked, this,
+            [this] { moveSelectedTrack(1); });
+    connect(removeButton, &QPushButton::clicked,
+            this, &MainWindow::removeSelectedTrack);
+
     connect(m_playlist, &QListWidget::itemDoubleClicked, this,
             [this](QListWidgetItem *item) {
                 m_engine.playIndex(m_playlist->row(item));
@@ -167,6 +183,12 @@ void MainWindow::buildUi()
     connect(previous, &QShortcut::activated, &m_engine, &AudioEngine::previous);
     auto *remove = new QShortcut(QKeySequence::Delete, this);
     connect(remove, &QShortcut::activated, this, &MainWindow::removeSelectedTrack);
+    auto *moveUp = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
+    connect(moveUp, &QShortcut::activated, this,
+            [this] { moveSelectedTrack(-1); });
+    auto *moveDown = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Down), this);
+    connect(moveDown, &QShortcut::activated, this,
+            [this] { moveSelectedTrack(1); });
 }
 
 void MainWindow::buildMenus()
@@ -264,8 +286,9 @@ void MainWindow::openLocation()
         return;
 
     const QUrl url = QUrl::fromUserInput(input);
-    if (!url.isValid() || (url.scheme() != QStringLiteral("http")
-                           && url.scheme() != QStringLiteral("https"))) {
+    const QString scheme = url.scheme();
+    if (!url.isValid() || (scheme.compare(QStringLiteral("http"), Qt::CaseInsensitive) != 0
+                           && scheme.compare(QStringLiteral("https"), Qt::CaseInsensitive) != 0)) {
         QMessageBox::warning(this, QStringLiteral("Linamp"),
                              QStringLiteral("Enter a valid HTTP or HTTPS URL."));
         return;
@@ -304,6 +327,16 @@ void MainWindow::removeSelectedTrack()
     const int row = m_playlist->currentRow();
     if (row >= 0)
         m_engine.removeTrack(row);
+}
+
+void MainWindow::moveSelectedTrack(int offset)
+{
+    const int row = m_playlist->currentRow();
+    const int target = row + offset;
+    if (row < 0 || target < 0 || target >= m_engine.trackCount())
+        return;
+    if (m_engine.moveTrack(row, target))
+        m_playlist->setCurrentRow(target);
 }
 
 void MainWindow::refreshPlaylist()

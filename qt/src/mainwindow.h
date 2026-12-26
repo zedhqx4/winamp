@@ -34,6 +34,7 @@ private:
     void openPlaylist();
     void savePlaylist();
     void removeSelectedTrack();
+    void moveSelectedTrack(int offset);
     void refreshPlaylist();
     void updateCurrentTrack(int index, const QUrl &url);
     void updatePosition(qint64 position);

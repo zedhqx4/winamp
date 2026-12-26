@@ -12,14 +12,14 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Open a stream directly by URL.
 - Playlist selection and double-click playback.
 - M3U playlist import/export, including relative local paths and HTTP(S) stream entries with `EXTINF` names.
-- Remove the selected track and clear the playlist.
+- Remove, reorder and clear playlist tracks.
 - Play, pause, stop, previous, next, seek and volume.
 - Shuffle and repeat off / all / one.
 - Track title from media metadata, falling back to the playlist name or file name.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
-- Unit tests for local/remote playlist handling, navigation, repeat modes, removal and volume.
-- Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected).
+- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering and volume.
+- Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected), Alt+Up/Down (reorder).
 
 The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The current Qt Multimedia adapter is a bootstrap backend, not the final low-level audio pipeline for DSP, visualization or classic Winamp plug-in compatibility.
 
