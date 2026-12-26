@@ -69,6 +69,37 @@ MainWindow::MainWindow(QWidget *parent)
     statusBar()->showMessage(QStringLiteral("Ready — drop audio files or choose File → Add files"));
 }
 
+void MainWindow::openArguments(const QStringList &arguments)
+{
+    QStringList files;
+    QList<QUrl> urls;
+
+    for (const QString &argument : arguments) {
+        const QUrl candidate(argument);
+        const QString scheme = candidate.scheme();
+        if (scheme.compare(QStringLiteral("http"), Qt::CaseInsensitive) == 0
+            || scheme.compare(QStringLiteral("https"), Qt::CaseInsensitive) == 0) {
+            urls.push_back(candidate);
+            continue;
+        }
+
+        const QString localPath = candidate.isLocalFile()
+            ? candidate.toLocalFile() : argument;
+        const QFileInfo info(localPath);
+        if (info.exists() && info.isDir()) {
+            m_engine.addFolder(info.absoluteFilePath());
+        } else if (info.exists() && info.isFile()) {
+            files.push_back(info.absoluteFilePath());
+        } else {
+            statusBar()->showMessage(
+                QStringLiteral("Cannot open source: %1").arg(argument), 7000);
+        }
+    }
+
+    m_engine.addFiles(files);
+    m_engine.addUrls(urls);
+}
+
 void MainWindow::buildUi()
 {
     auto *central = new QWidget(this);

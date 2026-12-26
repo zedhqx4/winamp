@@ -17,6 +17,7 @@ class MainWindow final : public QMainWindow
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
+    void openArguments(const QStringList &arguments);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;

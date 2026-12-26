@@ -9,7 +9,7 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Initial playback adapter using Qt Multimedia (`QMediaPlayer` + `QAudioOutput`).
 - Add individual audio files or recursively scan a folder.
 - Drag and drop local files, folders and HTTP(S) stream URLs.
-- Open a stream directly by URL.
+- Open a stream directly by URL or pass files, folders and streams on the command line.
 - Playlist selection, double-click playback and text filtering.
 - M3U playlist import/export, including relative local paths and HTTP(S) stream entries with `EXTINF` names.
 - Remove, reorder and clear playlist tracks.
@@ -34,7 +34,7 @@ cmake --build build/qt --parallel
 ctest --test-dir build/qt --output-on-failure
 ```
 
-On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`.
+On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations.
 
 ## Not implemented yet
 

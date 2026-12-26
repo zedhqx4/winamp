@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Linamp
+Comment=Cross-platform audio player
+Exec=linamp %U
+TryExec=linamp
+Icon=multimedia-player
+Terminal=false
+StartupNotify=true
+Categories=AudioVideo;Audio;Player;
+MimeType=audio/mpeg;audio/flac;audio/ogg;audio/wav;audio/x-wav;audio/aac;audio/mp4;audio/opus;audio/x-ms-wma;application/x-mpegurl;audio/x-scpls;
+Keywords=music;audio;player;
