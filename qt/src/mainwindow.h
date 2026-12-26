@@ -4,6 +4,7 @@
 
 #include <QMainWindow>
 
+class QCloseEvent;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -19,10 +20,14 @@ public:
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private:
     void buildUi();
     void buildMenus();
+    void restoreSession();
+    void saveSession();
+    QString sessionPlaylistPath() const;
     void addFiles();
     void addFolder();
     void openPlaylist();

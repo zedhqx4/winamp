@@ -52,6 +52,7 @@ public:
     bool shuffleEnabled() const;
     void setShuffleEnabled(bool enabled);
     RepeatMode repeatMode() const;
+    void setRepeatMode(RepeatMode mode);
     void cycleRepeatMode();
 
 signals:

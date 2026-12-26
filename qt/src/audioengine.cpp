@@ -31,9 +31,11 @@ const QStringList &audioNameFilters()
 
 AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *parent)
     : QObject(parent),
-      m_backend(backend ? std::move(backend)
-                        : std::make_unique<QtMultimediaBackend>())
+      m_backend(std::move(backend))
 {
+    if (!m_backend)
+        m_backend = std::make_unique<QtMultimediaBackend>();
+
     connect(m_backend.get(), &PlaybackBackend::positionChanged,
             this, &AudioEngine::positionChanged);
     connect(m_backend.get(), &PlaybackBackend::durationChanged,
@@ -306,14 +308,21 @@ AudioEngine::RepeatMode AudioEngine::repeatMode() const
     return m_repeat;
 }
 
+void AudioEngine::setRepeatMode(RepeatMode mode)
+{
+    if (m_repeat == mode)
+        return;
+    m_repeat = mode;
+    emit repeatModeChanged(m_repeat);
+}
+
 void AudioEngine::cycleRepeatMode()
 {
     switch (m_repeat) {
-    case RepeatMode::Off: m_repeat = RepeatMode::All; break;
-    case RepeatMode::All: m_repeat = RepeatMode::One; break;
-    case RepeatMode::One: m_repeat = RepeatMode::Off; break;
+    case RepeatMode::Off: setRepeatMode(RepeatMode::All); break;
+    case RepeatMode::All: setRepeatMode(RepeatMode::One); break;
+    case RepeatMode::One: setRepeatMode(RepeatMode::Off); break;
     }
-    emit repeatModeChanged(m_repeat);
 }
 
 void AudioEngine::handleEndOfMedia()

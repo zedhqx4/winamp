@@ -2,8 +2,11 @@
 
 #include <QAction>
 #include <QAbstractItemView>
+#include <QCloseEvent>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFont>
@@ -16,8 +19,10 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSettings>
 #include <QShortcut>
 #include <QSlider>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -58,6 +63,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(&m_engine, &AudioEngine::repeatModeChanged,
             this, &MainWindow::updateRepeatButton);
 
+    restoreSession();
     statusBar()->showMessage(QStringLiteral("Ready — drop audio files or choose File → Add files"));
 }
 
@@ -191,6 +197,41 @@ void MainWindow::buildMenus()
     connect(playAction, &QAction::triggered, m_playButton, &QPushButton::click);
     connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
     connect(nextAction, &QAction::triggered, &m_engine, &AudioEngine::next);
+}
+
+void MainWindow::restoreSession()
+{
+    QSettings settings;
+    m_volumeSlider->setValue(settings.value(QStringLiteral("volume"), 70).toInt());
+    m_engine.setShuffleEnabled(settings.value(QStringLiteral("shuffle"), false).toBool());
+    m_shuffleButton->setText(m_engine.shuffleEnabled()
+        ? QStringLiteral("Shuffle: On") : QStringLiteral("Shuffle: Off"));
+
+    const int repeat = qBound(0, settings.value(QStringLiteral("repeat"), 0).toInt(), 2);
+    m_engine.setRepeatMode(static_cast<AudioEngine::RepeatMode>(repeat));
+    updateRepeatButton(m_engine.repeatMode());
+
+    const QString playlistPath = sessionPlaylistPath();
+    if (QFileInfo::exists(playlistPath))
+        m_engine.loadPlaylist(playlistPath);
+}
+
+void MainWindow::saveSession()
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("volume"), m_volumeSlider->value());
+    settings.setValue(QStringLiteral("shuffle"), m_engine.shuffleEnabled());
+    settings.setValue(QStringLiteral("repeat"), static_cast<int>(m_engine.repeatMode()));
+
+    const QString playlistPath = sessionPlaylistPath();
+    QDir().mkpath(QFileInfo(playlistPath).absolutePath());
+    m_engine.savePlaylist(playlistPath);
+}
+
+QString MainWindow::sessionPlaylistPath() const
+{
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/last-session.m3u");
 }
 
 void MainWindow::addFiles()
@@ -331,4 +372,10 @@ void MainWindow::dropEvent(QDropEvent *event)
     }
     m_engine.addFiles(paths);
     event->acceptProposedAction();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event)
+{
+    saveSession();
+    QMainWindow::closeEvent(event);
 }
