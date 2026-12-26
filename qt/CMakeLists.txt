@@ -197,6 +197,12 @@ if(BUILD_TESTING)
         src/pcmequalizer.cpp
         src/preferencesdialog.h
         src/preferencesdialog.cpp
+        src/mainwindow.h
+        src/mainwindow.cpp
+        src/equalizerdialog.h
+        src/equalizerdialog.cpp
+        src/spectrumwidget.h
+        src/spectrumwidget.cpp
         src/spectrumanalyzer.h
         src/spectrumanalyzer.cpp
         src/audioengine.h

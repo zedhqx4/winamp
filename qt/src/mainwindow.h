@@ -3,6 +3,7 @@
 #include "audioengine.h"
 
 #include <QHash>
+#include <memory>
 #include <QMainWindow>
 
 class QAction;
@@ -21,7 +22,8 @@ class MainWindow final : public QMainWindow
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(std::unique_ptr<PlaybackBackend> backend = {},
+                        QWidget *parent = nullptr);
     void openArguments(const QStringList &arguments);
 
 protected:

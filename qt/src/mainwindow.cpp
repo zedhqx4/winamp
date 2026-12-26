@@ -34,8 +34,11 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
-MainWindow::MainWindow(QWidget *parent)
-    : QMainWindow(parent)
+#include <utility>
+
+MainWindow::MainWindow(std::unique_ptr<PlaybackBackend> backend, QWidget *parent)
+    : QMainWindow(parent),
+      m_engine(std::move(backend))
 {
     setWindowTitle(QStringLiteral("Linamp"));
     resize(760, 520);
@@ -253,6 +256,7 @@ void MainWindow::buildUi()
 void MainWindow::buildMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
+    fileMenu->setObjectName(QStringLiteral("menuFile"));
     QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
     registerShortcut(QStringLiteral("addFiles"), addFilesAction, QKeySequence::Open);
     QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
@@ -281,11 +285,13 @@ void MainWindow::buildMenus()
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
     QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
+    editMenu->setObjectName(QStringLiteral("menuEdit"));
     QAction *preferencesAction = editMenu->addAction(QStringLiteral("&Preferences…"));
     registerShortcut(QStringLiteral("preferences"), preferencesAction, QKeySequence(QStringLiteral("Ctrl+P")));
     connect(preferencesAction, &QAction::triggered, this, &MainWindow::openPreferences);
 
     QMenu *playbackMenu = menuBar()->addMenu(QStringLiteral("&Playback"));
+    playbackMenu->setObjectName(QStringLiteral("menuPlayback"));
     QAction *playAction = playbackMenu->addAction(QStringLiteral("Play / Pause"));
     registerShortcut(QStringLiteral("playPause"), playAction, QKeySequence(Qt::Key_Space));
     QAction *stopAction = playbackMenu->addAction(QStringLiteral("Stop"));
@@ -343,6 +349,7 @@ void MainWindow::buildMenus()
     connect(equalizerAction, &QAction::triggered, this, &MainWindow::openEqualizer);
 
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+    viewMenu->setObjectName(QStringLiteral("menuView"));
     m_spectrumAction = viewMenu->addAction(QStringLiteral("Spectrum visualizer"));
     m_spectrumAction->setCheckable(true);
     m_spectrumAction->setChecked(QSettings().value(
@@ -362,6 +369,7 @@ void MainWindow::buildMenus()
     });
 
     QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    helpMenu->setObjectName(QStringLiteral("menuHelp"));
     QAction *shortcutsAction = helpMenu->addAction(QStringLiteral("Keyboard shortcuts"));
     QAction *aboutAction = helpMenu->addAction(QStringLiteral("About Linamp"));
     connect(shortcutsAction, &QAction::triggered, this, &MainWindow::showKeyboardShortcuts);
@@ -382,6 +390,7 @@ void MainWindow::registerShortcut(const QString &id, QAction *action,
 {
     if (!action)
         return;
+    action->setObjectName(QStringLiteral("shortcutAction_") + id);
     action->setProperty("linampDefaultShortcut",
                         defaultSequence.toString(QKeySequence::PortableText));
     m_shortcutActions.insert(id, action);

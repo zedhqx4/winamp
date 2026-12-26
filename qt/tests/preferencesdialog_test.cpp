@@ -1,8 +1,16 @@
 #include "audioengine.h"
 #include "preferencesdialog.h"
+#include "mainwindow.h"
 #include "playbackbackend.h"
 
+#include <QAction>
 #include <QCheckBox>
+#include <QFile>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QKeySequence>
+#include <QTemporaryDir>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QKeySequenceEdit>
@@ -25,7 +33,7 @@ class FakePreferencesBackend final : public PlaybackBackend
 
 public:
     void setSource(const QUrl &) override {}
-    void play() override { m_state = State::Playing; }
+    void play() override { ++m_playCount; m_state = State::Playing; }
     void pause() override { m_state = State::Paused; }
     void stop() override { m_state = State::Stopped; }
     void seek(qint64 position) override { m_position = position; }
@@ -46,6 +54,7 @@ public:
     qint64 position() const override { return m_position; }
     qint64 duration() const override { return -1; }
     TrackMetadata metadata() const override { return {}; }
+    int playCount() const { return m_playCount; }
 
 private:
     State m_state = State::Stopped;
@@ -54,6 +63,7 @@ private:
     int m_bufferMs = 125;
     QByteArray m_outputDevice;
     EqualizerSettings m_equalizer;
+    int m_playCount = 0;
 };
 
 class PreferencesDialogTest final : public QObject
@@ -101,9 +111,12 @@ private slots:
             QStringLiteral("startupVolume"));
         auto *autoAddFolders = dialog.findChild<QCheckBox *>(
             QStringLiteral("autoAddLibraryFolders"));
+        auto *autoPlayOnAdd = dialog.findChild<QCheckBox *>(
+            QStringLiteral("autoPlayOnAdd"));
         QVERIFY(buffer);
         QVERIFY(startupVolume);
         QVERIFY(autoAddFolders);
+        QVERIFY(autoPlayOnAdd);
 
         buffer->setValue(275);
         QVERIFY(QMetaObject::invokeMethod(buffer, "editingFinished",
@@ -154,6 +167,80 @@ private slots:
         stop->setKeySequence(QKeySequence(QStringLiteral("Ctrl+P")));
         QCOMPARE(stop->keySequence(), originalStop);
         QVERIFY(status->text().contains(QStringLiteral("already assigned")));
+    }
+
+    void mainWindowBuildsFunctionalMenus()
+    {
+        MainWindow window(std::make_unique<FakePreferencesBackend>());
+
+        for (const QString &name : {
+                 QStringLiteral("menuFile"), QStringLiteral("menuEdit"),
+                 QStringLiteral("menuPlayback"), QStringLiteral("menuView"),
+                 QStringLiteral("menuHelp")}) {
+            QVERIFY(window.findChild<QMenu *>(name));
+        }
+
+        auto *preferences = window.findChild<QAction *>(
+            QStringLiteral("shortcutAction_preferences"));
+        auto *equalizer = window.findChild<QAction *>(
+            QStringLiteral("shortcutAction_equalizer"));
+        auto *next = window.findChild<QAction *>(
+            QStringLiteral("shortcutAction_next"));
+        QVERIFY(preferences);
+        QVERIFY(equalizer);
+        QVERIFY(next);
+        QCOMPARE(preferences->shortcut(), QKeySequence(QStringLiteral("Ctrl+P")));
+        QCOMPARE(equalizer->shortcut(), QKeySequence(QStringLiteral("Ctrl+E")));
+        QCOMPARE(next->shortcut(), QKeySequence(Qt::Key_N));
+
+        auto *playlist = window.findChild<QListWidget *>();
+        QVERIFY(playlist);
+        QCOMPARE(playlist->contextMenuPolicy(), Qt::CustomContextMenu);
+    }
+
+    void autoPlayStartsFirstTrackOnlyWhenEnabled()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("first.mp3"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("placeholder"), qint64(11));
+        file.close();
+
+        QSettings().setValue(QStringLiteral("playback/autoPlayOnAdd"), true);
+        auto backend = std::make_unique<FakePreferencesBackend>();
+        FakePreferencesBackend *backendView = backend.get();
+        MainWindow window(std::move(backend));
+
+        window.openArguments({path});
+        QCOMPARE(backendView->playCount(), 1);
+    }
+
+    void autoPlayDoesNotInterruptAnExistingPlaylist()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString firstPath = directory.filePath(QStringLiteral("first.mp3"));
+        const QString secondPath = directory.filePath(QStringLiteral("second.mp3"));
+        QFile first(firstPath);
+        QFile second(secondPath);
+        QVERIFY(first.open(QIODevice::WriteOnly));
+        QVERIFY(second.open(QIODevice::WriteOnly));
+        QCOMPARE(first.write("first"), qint64(5));
+        QCOMPARE(second.write("second"), qint64(6));
+        first.close();
+        second.close();
+
+        QSettings().setValue(QStringLiteral("playback/autoPlayOnAdd"), true);
+        auto backend = std::make_unique<FakePreferencesBackend>();
+        FakePreferencesBackend *backendView = backend.get();
+        MainWindow window(std::move(backend));
+
+        window.openArguments({firstPath});
+        QCOMPARE(backendView->playCount(), 1);
+        window.openArguments({secondPath});
+        QCOMPARE(backendView->playCount(), 1);
     }
 
     void restoreDefaultsResetsPreferences()
