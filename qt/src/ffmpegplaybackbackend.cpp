@@ -162,6 +162,15 @@ FfmpegPlaybackBackend::FfmpegPlaybackBackend(QObject *parent)
 
     connect(&m_pollTimer, &QTimer::timeout,
             this, &FfmpegPlaybackBackend::pollPlayback);
+    connect(&m_pcmDevice, &QIODevice::readyRead, this, [this] {
+        if (m_sink
+            && m_sink->state() == QAudio::IdleState
+            && !m_paused.load(std::memory_order_relaxed)
+            && !m_stopRequested.load(std::memory_order_relaxed)
+            && m_pcmDevice.bytesAvailable() > 0) {
+            startOutput();
+        }
+    });
     m_pollTimer.setInterval(50);
     m_pollTimer.start();
 }

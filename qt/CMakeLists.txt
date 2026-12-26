@@ -12,15 +12,67 @@ set(CMAKE_AUTORCC ON)
 
 include(GNUInstallDirs)
 include(CTest)
+find_package(Threads REQUIRED)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Multimedia)
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
-    libavformat
-    libavcodec
-    libavutil
-    libswresample
-)
+# Prefer pkg-config on Linux/macOS. Fall back to ordinary CMake search paths
+# so Windows/vcpkg and custom FFmpeg SDK installations do not require it.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(FFMPEG QUIET IMPORTED_TARGET
+        libavformat
+        libavcodec
+        libavutil
+        libswresample
+    )
+endif()
+
+if(TARGET PkgConfig::FFMPEG)
+    set(LINAMP_FFMPEG_TARGET PkgConfig::FFMPEG)
+else()
+    set(FFMPEG_ROOT "$ENV{FFMPEG_ROOT}" CACHE PATH "FFmpeg SDK root")
+
+    find_path(FFMPEG_INCLUDE_DIR
+        NAMES libavformat/avformat.h
+        HINTS "${FFMPEG_ROOT}/include"
+    )
+    find_library(FFMPEG_AVFORMAT_LIBRARY
+        NAMES avformat libavformat
+        HINTS "${FFMPEG_ROOT}/lib" "${FFMPEG_ROOT}/lib64"
+    )
+    find_library(FFMPEG_AVCODEC_LIBRARY
+        NAMES avcodec libavcodec
+        HINTS "${FFMPEG_ROOT}/lib" "${FFMPEG_ROOT}/lib64"
+    )
+    find_library(FFMPEG_AVUTIL_LIBRARY
+        NAMES avutil libavutil
+        HINTS "${FFMPEG_ROOT}/lib" "${FFMPEG_ROOT}/lib64"
+    )
+    find_library(FFMPEG_SWRESAMPLE_LIBRARY
+        NAMES swresample libswresample
+        HINTS "${FFMPEG_ROOT}/lib" "${FFMPEG_ROOT}/lib64"
+    )
+
+    if(NOT FFMPEG_INCLUDE_DIR
+       OR NOT FFMPEG_AVFORMAT_LIBRARY
+       OR NOT FFMPEG_AVCODEC_LIBRARY
+       OR NOT FFMPEG_AVUTIL_LIBRARY
+       OR NOT FFMPEG_SWRESAMPLE_LIBRARY)
+        message(FATAL_ERROR
+            "FFmpeg development files were not found. Install FFmpeg with pkg-config "
+            "support or set FFMPEG_ROOT to an FFmpeg SDK prefix.")
+    endif()
+
+    add_library(linamp_ffmpeg INTERFACE)
+    target_include_directories(linamp_ffmpeg INTERFACE "${FFMPEG_INCLUDE_DIR}")
+    target_link_libraries(linamp_ffmpeg INTERFACE
+        "${FFMPEG_AVFORMAT_LIBRARY}"
+        "${FFMPEG_AVCODEC_LIBRARY}"
+        "${FFMPEG_SWRESAMPLE_LIBRARY}"
+        "${FFMPEG_AVUTIL_LIBRARY}"
+    )
+    set(LINAMP_FFMPEG_TARGET linamp_ffmpeg)
+endif()
 
 qt_add_executable(linamp
     src/main.cpp
@@ -38,7 +90,8 @@ qt_add_executable(linamp
 target_link_libraries(linamp PRIVATE
     Qt6::Widgets
     Qt6::Multimedia
-    PkgConfig::FFMPEG
+    Threads::Threads
+    ${LINAMP_FFMPEG_TARGET}
 )
 
 target_compile_definitions(linamp PRIVATE
@@ -88,7 +141,8 @@ if(BUILD_TESTING)
     target_link_libraries(linamp_tests PRIVATE
         Qt6::Test
         Qt6::Multimedia
-        PkgConfig::FFMPEG
+        Threads::Threads
+        ${LINAMP_FFMPEG_TARGET}
     )
 
     add_test(NAME audioengine COMMAND linamp_tests)
