@@ -419,12 +419,17 @@ private slots:
 
         FfmpegDecoder decoder;
         std::atomic_bool cancel{false};
-        QString title;
+        TrackMetadata metadata;
         QString error;
         qint64 duration = 0;
         QVERIFY2(decoder.open(QUrl::fromLocalFile(path), 48000, 2,
                               AV_SAMPLE_FMT_S16, &cancel,
-                              &title, &duration, &error), qPrintable(error));
+                              &metadata, &duration, &error), qPrintable(error));
+        QVERIFY(metadata.codec.contains(QStringLiteral("PCM"), Qt::CaseInsensitive));
+        QCOMPARE(metadata.sampleRate, 44100);
+        QCOMPARE(metadata.channelCount, 1);
+        QCOMPARE(metadata.bitDepth, 16);
+        QVERIFY(metadata.bitRateKbps > 0);
         QVERIFY(duration >= 190);
         QVERIFY(duration <= 210);
 
