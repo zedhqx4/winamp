@@ -19,7 +19,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes cmake ninja-build g++ qt6-base-dev qt6-multimedia-dev
+          sudo apt-get install --yes cmake ninja-build g++ pkg-config qt6-base-dev qt6-multimedia-dev libavformat-dev libavcodec-dev libavutil-dev libswresample-dev
       - name: Configure
         run: cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release
       - name: Build

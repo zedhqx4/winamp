@@ -22,11 +22,11 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - CI smoke-launches the desktop window with Qt's offscreen platform plugin.
 - Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected), Alt+Up/Down (reorder).
 
-The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The current Qt Multimedia adapter is a bootstrap backend, not the final low-level audio pipeline for DSP, visualization or classic Winamp plug-in compatibility.
+The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The FFmpeg decoder is being introduced as a standalone, testable PCM decode layer. The Qt Multimedia adapter remains the playback backend until the FFmpeg-to-audio-device pipeline lands.
 
 ## Build
 
-Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.4+ with the Widgets, Multimedia and Test modules.
+Requirements: CMake 3.21+, a C++17 compiler, Qt 6.4+ with the Widgets, Multimedia and Test modules, FFmpeg development libraries (libavformat, libavcodec, libavutil and libswresample), and pkg-config.
 
 ```sh
 cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
@@ -35,7 +35,7 @@ ctest --test-dir build/qt --output-on-failure
 cmake --install build/qt --prefix ~/.local
 ```
 
-On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
+On Arch Linux, install `cmake`, `pkgconf`, `ffmpeg`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
 
 ## Not implemented yet
 

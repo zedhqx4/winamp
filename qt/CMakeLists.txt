@@ -14,11 +14,21 @@ include(GNUInstallDirs)
 include(CTest)
 find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Multimedia)
 
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+    libavformat
+    libavcodec
+    libavutil
+    libswresample
+)
+
 qt_add_executable(linamp
     src/main.cpp
     src/playbackbackend.h
     src/qtmultimediabackend.h
     src/qtmultimediabackend.cpp
+    src/ffmpegdecoder.h
+    src/ffmpegdecoder.cpp
     src/audioengine.h
     src/audioengine.cpp
     src/mainwindow.h
@@ -28,6 +38,7 @@ qt_add_executable(linamp
 target_link_libraries(linamp PRIVATE
     Qt6::Widgets
     Qt6::Multimedia
+    PkgConfig::FFMPEG
 )
 
 target_compile_definitions(linamp PRIVATE
@@ -68,6 +79,8 @@ if(BUILD_TESTING)
         src/audioengine.cpp
         src/qtmultimediabackend.h
         src/qtmultimediabackend.cpp
+        src/ffmpegdecoder.h
+        src/ffmpegdecoder.cpp
     )
 
     target_include_directories(linamp_tests PRIVATE src)
@@ -75,6 +88,7 @@ if(BUILD_TESTING)
     target_link_libraries(linamp_tests PRIVATE
         Qt6::Test
         Qt6::Multimedia
+        PkgConfig::FFMPEG
     )
 
     add_test(NAME audioengine COMMAND linamp_tests)

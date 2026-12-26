@@ -1,10 +1,14 @@
 #include "audioengine.h"
+#include "ffmpegdecoder.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QTemporaryDir>
+#include <QtEndian>
 #include <QtTest>
 
+#include <atomic>
+#include <cmath>
 #include <memory>
 
 class FakePlaybackBackend final : public PlaybackBackend
@@ -269,6 +273,80 @@ private slots:
         QCOMPARE(engine.currentIndex(), -1);
         QCOMPARE(engine.trackCount(), 1);
         QVERIFY(!engine.removeTrack(8));
+    }
+
+
+    void decodesWavToPcmWithResampling()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = directory.filePath(QStringLiteral("tone.wav"));
+
+        constexpr int sampleRate = 44100;
+        constexpr int sampleCount = sampleRate / 5;
+        constexpr int dataBytes = sampleCount * 2;
+        QByteArray wave(44 + dataBytes, '\0');
+        auto writeU16 = [&wave](int offset, quint16 value) {
+            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
+        };
+        auto writeU32 = [&wave](int offset, quint32 value) {
+            qToLittleEndian(value, reinterpret_cast<uchar *>(wave.data() + offset));
+        };
+
+        wave.replace(0, 4, QByteArrayLiteral("RIFF"));
+        writeU32(4, static_cast<quint32>(wave.size() - 8));
+        wave.replace(8, 4, QByteArrayLiteral("WAVE"));
+        wave.replace(12, 4, QByteArrayLiteral("fmt "));
+        writeU32(16, 16);
+        writeU16(20, 1);
+        writeU16(22, 1);
+        writeU32(24, sampleRate);
+        writeU32(28, sampleRate * 2);
+        writeU16(32, 2);
+        writeU16(34, 16);
+        wave.replace(36, 4, QByteArrayLiteral("data"));
+        writeU32(40, dataBytes);
+
+        for (int i = 0; i < sampleCount; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * 440.0 * i / sampleRate;
+            const qint16 sample = static_cast<qint16>(std::sin(phase) * 12000.0);
+            qToLittleEndian(static_cast<quint16>(sample),
+                            reinterpret_cast<uchar *>(wave.data() + 44 + i * 2));
+        }
+
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(wave), qint64(wave.size()));
+        file.close();
+
+        FfmpegDecoder decoder;
+        std::atomic_bool cancel{false};
+        QString title;
+        QString error;
+        qint64 duration = 0;
+        QVERIFY2(decoder.open(QUrl::fromLocalFile(path), 48000, 2,
+                              AV_SAMPLE_FMT_S16, &cancel,
+                              &title, &duration, &error), qPrintable(error));
+        QVERIFY(duration >= 190);
+        QVERIFY(duration <= 210);
+
+        QByteArray pcm;
+        qint64 timestamp = -1;
+        const auto first = decoder.read(&pcm, &timestamp, &error);
+        QVERIFY2(first == FfmpegDecoder::Result::Frame, qPrintable(error));
+        QVERIFY(!pcm.isEmpty());
+        QCOMPARE(pcm.size() % 4, 0);
+        QVERIFY(timestamp >= 0);
+
+        qint64 decodedBytes = pcm.size();
+        for (;;) {
+            const auto result = decoder.read(&pcm, &timestamp, &error);
+            if (result == FfmpegDecoder::Result::End)
+                break;
+            QVERIFY2(result == FfmpegDecoder::Result::Frame, qPrintable(error));
+            decodedBytes += pcm.size();
+        }
+        QVERIFY(decodedBytes >= 48000 * 2 * 2 * 19 / 100);
     }
 
     void clampsVolume()
