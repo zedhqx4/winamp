@@ -19,7 +19,8 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Optional 32-band logarithmic spectrum visualizer, computed from post-EQ PCM.
 - Equalizer settings persisted between sessions.
 - Shuffle and repeat off / all / one.
-- Track title from media metadata, falling back to the playlist name or file name; resolved titles are retained when saving M3U.
+- Track metadata: title, artist, album, album artist, genre, date, track/disc numbers, codec, container, bitrate, sample rate, channels and bit depth.
+- Track title falls back to the playlist name or file name; resolved titles are retained when saving M3U.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
 - Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, equalizer bypass/boost/clamping, FFT tone detection, WAV decoding, PCM resampling and decoder seeking.

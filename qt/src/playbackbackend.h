@@ -1,6 +1,7 @@
 #pragma once
 
 #include "pcmequalizer.h"
+#include "trackmetadata.h"
 
 #include <QVector>
 
@@ -34,13 +35,13 @@ public:
     virtual State state() const = 0;
     virtual qint64 position() const = 0;
     virtual qint64 duration() const = 0;
-    virtual QString metadataTitle() const = 0;
+    virtual TrackMetadata metadata() const = 0;
 
 signals:
     void positionChanged(qint64 position);
     void durationChanged(qint64 duration);
     void stateChanged(PlaybackBackend::State state);
-    void metadataChanged(const QString &title);
+    void metadataChanged(const TrackMetadata &metadata);
     void endOfMedia();
     void errorOccurred(const QString &message);
     void spectrumChanged(const QVector<float> &levels);

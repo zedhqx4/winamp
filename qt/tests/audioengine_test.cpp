@@ -69,7 +69,7 @@ public:
     State state() const override { return m_state; }
     qint64 position() const override { return m_position; }
     qint64 duration() const override { return m_duration; }
-    QString metadataTitle() const override { return m_title; }
+    TrackMetadata metadata() const override { return m_metadata; }
     void setEqualizerSettings(const EqualizerSettings &settings) override
     {
         m_equalizerSettings = settings;
@@ -78,10 +78,10 @@ public:
     {
         return m_equalizerSettings;
     }
-    void setMetadataTitle(const QString &title)
+    void setMetadata(const TrackMetadata &metadata)
     {
-        m_title = title;
-        emit metadataChanged(title);
+        m_metadata = metadata;
+        emit metadataChanged(metadata);
     }
 
     QUrl source() const { return m_source; }
@@ -97,7 +97,7 @@ private:
     qint64 m_duration = 0;
     int m_playCount = 0;
     float m_volume = 1.0f;
-    QString m_title;
+    TrackMetadata m_metadata;
     EqualizerSettings m_equalizerSettings;
 };
 
@@ -194,9 +194,27 @@ private slots:
         engine.addFiles({path});
         engine.play();
 
-        backendView->setMetadataTitle(QStringLiteral("Embedded Track Title"));
+        TrackMetadata metadata;
+        metadata.title = QStringLiteral("Embedded Track Title");
+        metadata.artist = QStringLiteral("Linamp Test Artist");
+        metadata.album = QStringLiteral("Test Album");
+        metadata.genre = QStringLiteral("Rock");
+        metadata.codec = QStringLiteral("PCM signed 16-bit little-endian");
+        metadata.sampleRate = 44100;
+        metadata.channelCount = 2;
+        metadata.bitDepth = 16;
+        metadata.bitRateKbps = 1411;
+        backendView->setMetadata(metadata);
+
         QCOMPARE(engine.displayNameAt(0), QStringLiteral("Embedded Track Title"));
         QCOMPARE(engine.currentTitle(), QStringLiteral("Embedded Track Title"));
+        QCOMPARE(engine.currentMetadata().artist, QStringLiteral("Linamp Test Artist"));
+        QCOMPARE(engine.currentMetadata().album, QStringLiteral("Test Album"));
+        QCOMPARE(engine.currentMetadata().genre, QStringLiteral("Rock"));
+        QCOMPARE(engine.currentMetadata().sampleRate, 44100);
+        QCOMPARE(engine.currentMetadata().channelCount, 2);
+        QCOMPARE(engine.currentMetadata().bitDepth, 16);
+        QCOMPARE(engine.currentMetadata().bitRateKbps, 1411);
     }
 
     void savesAndLoadsRelativeM3uPaths()

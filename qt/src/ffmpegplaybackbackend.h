@@ -65,7 +65,7 @@ public:
     State state() const override;
     qint64 position() const override;
     qint64 duration() const override;
-    QString metadataTitle() const override;
+    TrackMetadata metadata() const override;
 
 private slots:
     void startOutput();
@@ -98,7 +98,7 @@ private:
     std::atomic<State> m_state{State::Stopped};
 
     mutable QMutex m_metadataMutex;
-    QString m_metadataTitle;
+    TrackMetadata m_metadata;
     QUrl m_source;
     float m_volume = 0.70f;
 

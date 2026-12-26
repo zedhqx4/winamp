@@ -193,7 +193,7 @@ void FfmpegPlaybackBackend::setSource(const QUrl &source)
 
     {
         QMutexLocker locker(&m_metadataMutex);
-        m_metadataTitle.clear();
+        m_metadata = {};
     }
 
     {
@@ -204,7 +204,7 @@ void FfmpegPlaybackBackend::setSource(const QUrl &source)
 
     emit durationChanged(-1);
     emit positionChanged(0);
-    emit metadataChanged(QString());
+    emit metadataChanged(TrackMetadata{});
 }
 
 void FfmpegPlaybackBackend::play()
@@ -386,10 +386,10 @@ qint64 FfmpegPlaybackBackend::duration() const
     return m_durationMs.load(std::memory_order_relaxed);
 }
 
-QString FfmpegPlaybackBackend::metadataTitle() const
+TrackMetadata FfmpegPlaybackBackend::metadata() const
 {
     QMutexLocker locker(&m_metadataMutex);
-    return m_metadataTitle;
+    return m_metadata;
 }
 
 void FfmpegPlaybackBackend::startOutput()
@@ -482,7 +482,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
     const AVSampleFormat sampleFormat =
         ffmpegSampleFormat(m_outputFormat.sampleFormat());
 
-    QString title;
+    TrackMetadata metadata;
     QString error;
     qint64 durationMs = -1;
     if (!decoder.open(source,
@@ -490,7 +490,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
                       m_outputFormat.channelCount(),
                       sampleFormat,
                       &m_stopRequested,
-                      &title,
+                      &metadata,
                       &durationMs,
                       &error)) {
         if (!m_stopRequested.load(std::memory_order_relaxed)) {
@@ -504,7 +504,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
 
     {
         QMutexLocker locker(&m_metadataMutex);
-        m_metadataTitle = title;
+        m_metadata = metadata;
     }
     m_equalizer.configure(m_outputFormat.sampleRate(),
                           m_outputFormat.channelCount(),
@@ -513,7 +513,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
                                  m_outputFormat.channelCount(),
                                  m_outputFormat.sampleFormat());
     m_durationMs.store(durationMs, std::memory_order_relaxed);
-    emit metadataChanged(title);
+    emit metadataChanged(metadata);
     emit durationChanged(durationMs);
     bool outputStartQueued = false;
 

@@ -13,10 +13,44 @@ extern "C" {
 }
 
 #include <algorithm>
+#include <initializer_list>
 #include <vector>
 
 namespace {
 constexpr AVRational MillisecondsTimeBase{1, 1000};
+
+QString readTag(const AVDictionary *preferred,
+                const AVDictionary *fallback,
+                std::initializer_list<const char *> keys)
+{
+    for (const char *key : keys) {
+        AVDictionaryEntry *entry = preferred
+            ? av_dict_get(preferred, key, nullptr, 0) : nullptr;
+        if (!entry && fallback)
+            entry = av_dict_get(fallback, key, nullptr, 0);
+        if (entry && entry->value && *entry->value)
+            return QString::fromUtf8(entry->value).trimmed();
+    }
+    return {};
+}
+
+void parseIndexTag(const QString &value, int *number, int *total)
+{
+    if (value.isEmpty())
+        return;
+    const QStringList parts = value.split(QLatin1Char('/'));
+    bool ok = false;
+    const int parsed = parts.value(0).trimmed().toInt(&ok);
+    if (ok && parsed > 0)
+        *number = parsed;
+    if (parts.size() > 1) {
+        const int parsedTotal = parts.at(1).trimmed().toInt(&ok);
+        if (ok && parsedTotal > 0)
+            *total = parsedTotal;
+    }
+}
+
+
 
 QByteArray sourceName(const QUrl &source)
 {
@@ -42,7 +76,7 @@ bool FfmpegDecoder::open(const QUrl &source,
                          int outputChannels,
                          AVSampleFormat outputSampleFormat,
                          std::atomic_bool *cancel,
-                         QString *title,
+                         TrackMetadata *metadata,
                          qint64 *durationMs,
                          QString *error)
 {
@@ -151,10 +185,41 @@ bool FfmpegDecoder::open(const QUrl &source,
         return false;
     }
 
-    if (title) {
-        const AVDictionaryEntry *entry =
-            av_dict_get(m_format->metadata, "title", nullptr, 0);
-        *title = entry ? QString::fromUtf8(entry->value) : QString();
+    if (metadata) {
+        *metadata = {};
+        const AVDictionary *streamTags = m_stream->metadata;
+        const AVDictionary *formatTags = m_format->metadata;
+        metadata->title = readTag(streamTags, formatTags, {"title", "TIT2"});
+        metadata->artist = readTag(streamTags, formatTags, {"artist", "author", "TPE1"});
+        metadata->album = readTag(streamTags, formatTags, {"album", "TALB"});
+        metadata->albumArtist = readTag(streamTags, formatTags, {"album_artist", "albumartist", "TPE2"});
+        metadata->genre = readTag(streamTags, formatTags, {"genre", "TCON"});
+        metadata->date = readTag(streamTags, formatTags, {"date", "year", "originaldate", "TDRC", "TYER"});
+        metadata->comment = readTag(streamTags, formatTags, {"comment", "description"});
+        metadata->codec = decoder->long_name
+            ? QString::fromUtf8(decoder->long_name) : QString::fromUtf8(decoder->name);
+        metadata->container = m_format->iformat && m_format->iformat->long_name
+            ? QString::fromUtf8(m_format->iformat->long_name) : QString();
+        parseIndexTag(readTag(streamTags, formatTags, {"track", "tracknumber", "TRCK"}),
+                      &metadata->trackNumber, &metadata->trackTotal);
+        parseIndexTag(readTag(streamTags, formatTags, {"disc", "discnumber", "TPOS"}),
+                      &metadata->discNumber, &metadata->discTotal);
+
+        int64_t bitRate = m_stream->codecpar->bit_rate;
+        if (bitRate <= 0)
+            bitRate = m_codec->bit_rate;
+        if (bitRate <= 0)
+            bitRate = m_format->bit_rate;
+        metadata->bitRateKbps = bitRate > 0 ? static_cast<int>((bitRate + 500) / 1000) : 0;
+        metadata->sampleRate = m_codec->sample_rate;
+        metadata->channelCount = m_codec->ch_layout.nb_channels;
+
+        int bitDepth = m_stream->codecpar->bits_per_raw_sample;
+        if (bitDepth <= 0)
+            bitDepth = m_stream->codecpar->bits_per_coded_sample;
+        if (bitDepth <= 0)
+            bitDepth = av_get_bits_per_sample(m_codec->codec_id);
+        metadata->bitDepth = std::max(0, bitDepth);
     }
 
     if (durationMs) {

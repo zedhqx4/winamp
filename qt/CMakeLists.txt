@@ -77,6 +77,7 @@ endif()
 qt_add_executable(linamp
     src/main.cpp
     src/playbackbackend.h
+    src/trackmetadata.h
     src/pcmequalizer.h
     src/pcmequalizer.cpp
     src/equalizerdialog.h
@@ -136,6 +137,7 @@ if(BUILD_TESTING)
     qt_add_executable(linamp_tests
         tests/audioengine_test.cpp
         src/playbackbackend.h
+        src/trackmetadata.h
         src/pcmequalizer.h
         src/pcmequalizer.cpp
         src/spectrumanalyzer.h

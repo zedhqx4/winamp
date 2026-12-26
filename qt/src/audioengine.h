@@ -39,6 +39,7 @@ public:
     QUrl trackAt(int index) const;
     QString displayNameAt(int index) const;
     QString currentTitle() const;
+    TrackMetadata currentMetadata() const;
 
     void play();
     void pause();
@@ -67,7 +68,7 @@ signals:
     void positionChanged(qint64 position);
     void durationChanged(qint64 duration);
     void playbackStateChanged(PlaybackBackend::State state);
-    void metadataChanged(const QString &title);
+    void metadataChanged(const TrackMetadata &metadata);
     void errorOccurred(const QString &message);
     void repeatModeChanged(AudioEngine::RepeatMode mode);
     void shuffleChanged(bool enabled);

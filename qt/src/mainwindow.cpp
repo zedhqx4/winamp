@@ -50,16 +50,8 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::updateDuration);
     connect(&m_engine, &AudioEngine::playbackStateChanged,
             this, &MainWindow::updatePlaybackState);
-    connect(&m_engine, &AudioEngine::metadataChanged, this,
-            [this](const QString &title) {
-                if (title.isEmpty())
-                    return;
-                m_trackLabel->setText(title);
-                const int index = m_engine.currentIndex();
-                if (index >= 0 && index < m_playlist->count())
-                    m_playlist->item(index)->setText(
-                        QStringLiteral("%1. %2").arg(index + 1).arg(title));
-            });
+    connect(&m_engine, &AudioEngine::metadataChanged,
+            this, &MainWindow::updateTrackMetadata);
     connect(&m_engine, &AudioEngine::errorOccurred, this,
             [this](const QString &message) {
                 statusBar()->showMessage(message, 7000);
@@ -116,6 +108,11 @@ void MainWindow::buildUi()
     titleFont.setBold(true);
     m_trackLabel->setFont(titleFont);
     layout->addWidget(m_trackLabel);
+
+    m_trackDetailsLabel = new QLabel(QString(), central);
+    m_trackDetailsLabel->setObjectName(QStringLiteral("trackDetails"));
+    m_trackDetailsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    layout->addWidget(m_trackDetailsLabel);
 
     m_spectrumWidget = new SpectrumWidget(central);
     m_spectrumWidget->setMinimumHeight(88);
@@ -449,12 +446,62 @@ void MainWindow::updateCurrentTrack(int index, const QUrl &url)
 {
     if (index < 0 || url.isEmpty()) {
         m_trackLabel->setText(QStringLiteral("Nothing playing"));
+        m_trackDetailsLabel->clear();
         m_playlist->clearSelection();
         return;
     }
     m_playlist->setCurrentRow(index);
-    m_trackLabel->setText(m_engine.displayNameAt(index));
+    updateTrackMetadata(m_engine.currentMetadata());
     statusBar()->showMessage(url.toString());
+}
+
+
+void MainWindow::updateTrackMetadata(const TrackMetadata &metadata)
+{
+    const QString title = metadata.title.isEmpty()
+        ? QStringLiteral("Nothing playing") : metadata.title;
+    m_trackLabel->setText(title);
+    m_trackDetailsLabel->setText(formatTrackDetails(metadata));
+
+    const int index = m_engine.currentIndex();
+    if (index >= 0 && index < m_playlist->count()) {
+        m_playlist->item(index)->setText(
+            QStringLiteral("%1. %2").arg(index + 1).arg(title));
+    }
+}
+
+QString MainWindow::formatTrackDetails(const TrackMetadata &metadata) const
+{
+    QStringList peopleAndAlbum;
+    if (!metadata.artist.isEmpty())
+        peopleAndAlbum.push_back(metadata.artist);
+    if (!metadata.album.isEmpty())
+        peopleAndAlbum.push_back(metadata.album);
+
+    QStringList technical;
+    if (!metadata.codec.isEmpty())
+        technical.push_back(metadata.codec);
+    if (metadata.sampleRate > 0)
+        technical.push_back(QStringLiteral("%1 kHz")
+            .arg(metadata.sampleRate / 1000.0, 0, 'f', 1));
+    if (metadata.channelCount > 0)
+        technical.push_back(metadata.channelCount == 1
+            ? QStringLiteral("Mono") : QStringLiteral("%1 ch").arg(metadata.channelCount));
+    if (metadata.bitDepth > 0)
+        technical.push_back(QStringLiteral("%1-bit").arg(metadata.bitDepth));
+    if (metadata.bitRateKbps > 0)
+        technical.push_back(QStringLiteral("%1 kb/s").arg(metadata.bitRateKbps));
+
+    QStringList details;
+    if (!peopleAndAlbum.isEmpty())
+        details.push_back(peopleAndAlbum.join(QStringLiteral(" — ")));
+    if (!metadata.genre.isEmpty())
+        details.push_back(metadata.genre);
+    if (!metadata.date.isEmpty())
+        details.push_back(metadata.date);
+    if (!technical.isEmpty())
+        details.push_back(technical.join(QStringLiteral(" · ")));
+    return details.join(QStringLiteral("    |    "));
 }
 
 void MainWindow::updatePosition(qint64 position)

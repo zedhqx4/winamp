@@ -47,11 +47,14 @@ private:
     void updatePlaybackState(PlaybackBackend::State state);
     void updateRepeatButton(AudioEngine::RepeatMode mode);
     QString formatTime(qint64 milliseconds) const;
+    QString formatTrackDetails(const TrackMetadata &metadata) const;
+    void updateTrackMetadata(const TrackMetadata &metadata);
 
     AudioEngine m_engine;
     QListWidget *m_playlist = nullptr;
     QLineEdit *m_searchEdit = nullptr;
     QLabel *m_trackLabel = nullptr;
+    QLabel *m_trackDetailsLabel = nullptr;
     QLabel *m_timeLabel = nullptr;
     QSlider *m_positionSlider = nullptr;
     QSlider *m_volumeSlider = nullptr;

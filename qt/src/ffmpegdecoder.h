@@ -10,6 +10,8 @@ extern "C" {
 #include <QString>
 #include <QUrl>
 
+#include "trackmetadata.h"
+
 #include <atomic>
 
 class FfmpegDecoder final
@@ -32,7 +34,7 @@ public:
               int outputChannels,
               AVSampleFormat outputSampleFormat,
               std::atomic_bool *cancel,
-              QString *title,
+              TrackMetadata *metadata,
               qint64 *durationMs,
               QString *error);
 

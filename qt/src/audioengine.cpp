@@ -51,11 +51,13 @@ AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *pare
     connect(m_backend.get(), &PlaybackBackend::endOfMedia,
             this, &AudioEngine::handleEndOfMedia);
     connect(m_backend.get(), &PlaybackBackend::metadataChanged, this,
-            [this](const QString &) {
-                const QString title = currentTitle();
-                if (m_currentIndex >= 0 && !title.isEmpty())
-                    m_displayNames[m_currentIndex] = title;
-                emit metadataChanged(title);
+            [this](const TrackMetadata &incoming) {
+                TrackMetadata metadata = incoming;
+                if (m_currentIndex >= 0 && !metadata.title.isEmpty())
+                    m_displayNames[m_currentIndex] = metadata.title;
+                if (metadata.title.isEmpty())
+                    metadata.title = displayNameAt(m_currentIndex);
+                emit metadataChanged(metadata);
             });
     connect(m_backend.get(), &PlaybackBackend::errorOccurred,
             this, &AudioEngine::errorOccurred);
@@ -200,7 +202,7 @@ bool AudioEngine::removeTrack(int index)
         m_backend->setSource(QUrl());
         m_currentIndex = -1;
         emit currentTrackChanged(-1, QUrl());
-        emit metadataChanged(QString());
+        emit metadataChanged(TrackMetadata{});
     } else if (index < m_currentIndex) {
         --m_currentIndex;
     }
@@ -270,10 +272,15 @@ QString AudioEngine::displayNameAt(int index) const
 
 QString AudioEngine::currentTitle() const
 {
-    const QString title = m_backend->metadataTitle();
-    if (!title.isEmpty())
-        return title;
-    return displayNameAt(m_currentIndex);
+    return currentMetadata().title;
+}
+
+TrackMetadata AudioEngine::currentMetadata() const
+{
+    TrackMetadata metadata = m_backend->metadata();
+    if (metadata.title.isEmpty())
+        metadata.title = displayNameAt(m_currentIndex);
+    return metadata;
 }
 
 QString AudioEngine::titleForUrl(const QUrl &url) const
@@ -314,7 +321,7 @@ void AudioEngine::playIndex(int index)
     m_currentIndex = index;
     m_backend->setSource(m_playlist.at(index));
     emit currentTrackChanged(m_currentIndex, m_playlist.at(index));
-    emit metadataChanged(displayNameAt(index));
+    emit metadataChanged(currentMetadata());
     m_backend->play();
 }
 
