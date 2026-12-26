@@ -5,6 +5,7 @@
 #include <QMainWindow>
 
 class QCloseEvent;
+class QPoint;
 class QLabel;
 class QListWidget;
 class QLineEdit;
@@ -35,6 +36,10 @@ private:
     void addFolder();
     void openLocation();
     void openEqualizer();
+    void openPreferences();
+    void showKeyboardShortcuts();
+    void showAbout();
+    void showPlaylistContextMenu(const QPoint &position);
     void openPlaylist();
     void savePlaylist();
     void removeSelectedTrack();

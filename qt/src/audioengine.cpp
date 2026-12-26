@@ -390,6 +390,27 @@ EqualizerSettings AudioEngine::equalizerSettings() const
     return m_backend->equalizerSettings();
 }
 
+QByteArray AudioEngine::outputDeviceId() const
+{
+    return m_backend->outputDeviceId();
+}
+
+void AudioEngine::setOutputDeviceId(const QByteArray &id)
+{
+    m_backend->setOutputDeviceId(id);
+}
+
+int AudioEngine::outputBufferMs() const
+{
+    return m_backend->outputBufferMs();
+}
+
+void AudioEngine::setOutputBufferMs(int durationMs)
+{
+    m_backend->setOutputBufferMs(durationMs);
+}
+
+
 bool AudioEngine::isPlaying() const
 {
     return m_backend->state() == PlaybackBackend::State::Playing;

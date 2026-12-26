@@ -3,6 +3,7 @@
 #include "pcmequalizer.h"
 #include "trackmetadata.h"
 
+#include <QByteArray>
 #include <QVector>
 
 #include <QObject>
@@ -31,6 +32,10 @@ public:
     virtual void setVolume(float volume) = 0;
     virtual void setEqualizerSettings(const EqualizerSettings &settings) = 0;
     virtual EqualizerSettings equalizerSettings() const = 0;
+    virtual QByteArray outputDeviceId() const = 0;
+    virtual void setOutputDeviceId(const QByteArray &id) = 0;
+    virtual int outputBufferMs() const = 0;
+    virtual void setOutputBufferMs(int durationMs) = 0;
 
     virtual State state() const = 0;
     virtual qint64 position() const = 0;

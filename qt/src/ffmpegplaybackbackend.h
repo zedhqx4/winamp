@@ -3,6 +3,7 @@
 #include "playbackbackend.h"
 #include "spectrumanalyzer.h"
 
+#include <QAudioDevice>
 #include <QAudioFormat>
 #include <QAudioSink>
 #include <QByteArray>
@@ -61,6 +62,10 @@ public:
     void setVolume(float volume) override;
     void setEqualizerSettings(const EqualizerSettings &settings) override;
     EqualizerSettings equalizerSettings() const override;
+    QByteArray outputDeviceId() const override;
+    void setOutputDeviceId(const QByteArray &id) override;
+    int outputBufferMs() const override;
+    void setOutputBufferMs(int durationMs) override;
 
     State state() const override;
     qint64 position() const override;
@@ -72,6 +77,8 @@ private slots:
     void pollPlayback();
 
 private:
+    bool configureAudioOutput();
+    void reconfigureAudioOutput();
     void decodeLoop(QUrl source);
     void setState(State state);
     void waitForControl();
@@ -80,6 +87,8 @@ private:
     PcmBufferDevice m_pcmDevice;
     QAudioSink *m_sink = nullptr;
     QAudioFormat m_outputFormat;
+    QByteArray m_outputDeviceId;
+    int m_outputBufferMs = 125;
     PcmEqualizer m_equalizer;
     SpectrumAnalyzer m_spectrumAnalyzer;
     QTimer m_pollTimer;

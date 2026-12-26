@@ -51,6 +51,10 @@ public:
     void setVolume(float volume);
     void setEqualizerSettings(const EqualizerSettings &settings);
     EqualizerSettings equalizerSettings() const;
+    QByteArray outputDeviceId() const;
+    void setOutputDeviceId(const QByteArray &id);
+    int outputBufferMs() const;
+    void setOutputBufferMs(int durationMs);
 
     bool isPlaying() const;
     qint64 position() const;

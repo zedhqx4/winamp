@@ -82,6 +82,8 @@ qt_add_executable(linamp
     src/pcmequalizer.cpp
     src/equalizerdialog.h
     src/equalizerdialog.cpp
+    src/preferencesdialog.h
+    src/preferencesdialog.cpp
     src/spectrumanalyzer.h
     src/spectrumanalyzer.cpp
     src/spectrumwidget.h
@@ -119,6 +121,32 @@ if(APPLE)
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
     )
+endif()
+
+
+# Windows distributions can ship FFmpeg's runtime DLLs beside linamp.exe so
+# end users do not need to install FFmpeg separately.
+set(LINAMP_FFMPEG_RUNTIME_DIR "$ENV{FFMPEG_RUNTIME_DIR}" CACHE PATH
+    "Directory containing FFmpeg runtime DLLs to bundle with the Windows app")
+option(LINAMP_REQUIRE_BUNDLED_FFMPEG
+    "Fail installation unless the FFmpeg runtime DLLs are bundled" OFF)
+if(WIN32)
+    if(LINAMP_FFMPEG_RUNTIME_DIR AND EXISTS "${LINAMP_FFMPEG_RUNTIME_DIR}")
+        install(DIRECTORY "${LINAMP_FFMPEG_RUNTIME_DIR}/"
+            DESTINATION ${CMAKE_INSTALL_BINDIR}
+            FILES_MATCHING
+                PATTERN "*.dll"
+                PATTERN "LICENSE*" 
+                PATTERN "COPYING*")
+    elseif(LINAMP_REQUIRE_BUNDLED_FFMPEG)
+        message(FATAL_ERROR
+            "A portable Windows package requires LINAMP_FFMPEG_RUNTIME_DIR "
+            "to point to the FFmpeg runtime DLL directory.")
+    else()
+        message(STATUS
+            "FFmpeg runtime DLLs are not being bundled; provide them beside linamp.exe "
+            "or set LINAMP_FFMPEG_RUNTIME_DIR for packaging.")
+    endif()
 endif()
 
 install(TARGETS linamp

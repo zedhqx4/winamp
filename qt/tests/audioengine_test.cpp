@@ -78,6 +78,10 @@ public:
     {
         return m_equalizerSettings;
     }
+    QByteArray outputDeviceId() const override { return m_outputDeviceId; }
+    void setOutputDeviceId(const QByteArray &id) override { m_outputDeviceId = id; }
+    int outputBufferMs() const override { return m_outputBufferMs; }
+    void setOutputBufferMs(int value) override { m_outputBufferMs = qBound(50, value, 1000); }
     void setMetadata(const TrackMetadata &metadata)
     {
         m_metadata = metadata;
@@ -99,6 +103,8 @@ private:
     float m_volume = 1.0f;
     TrackMetadata m_metadata;
     EqualizerSettings m_equalizerSettings;
+    QByteArray m_outputDeviceId;
+    int m_outputBufferMs = 125;
 };
 
 class AudioEngineTest final : public QObject
@@ -635,6 +641,25 @@ private slots:
         QVERIFY(*peak > 0.65f);
         const int peakBand = static_cast<int>(std::distance(levels.cbegin(), peak));
         QVERIFY(peakBand >= 15 && peakBand <= 20);
+    }
+
+    void forwardsOutputPreferences()
+    {
+        auto backend = std::make_unique<FakePlaybackBackend>();
+        FakePlaybackBackend *backendView = backend.get();
+        AudioEngine engine(std::move(backend));
+
+        const QByteArray deviceId = QByteArrayLiteral("test-output-device");
+        engine.setOutputDeviceId(deviceId);
+        QCOMPARE(engine.outputDeviceId(), deviceId);
+
+        engine.setOutputBufferMs(250);
+        QCOMPARE(engine.outputBufferMs(), 250);
+        engine.setOutputBufferMs(5000);
+        QCOMPARE(engine.outputBufferMs(), 1000);
+        engine.setOutputBufferMs(10);
+        QCOMPARE(engine.outputBufferMs(), 50);
+        QVERIFY(backendView != nullptr);
     }
 
     void clampsVolume()

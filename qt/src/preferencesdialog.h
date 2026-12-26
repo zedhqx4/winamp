@@ -1,0 +1,37 @@
+#pragma once
+
+#include <QDialog>
+
+class AudioEngine;
+class QCheckBox;
+class QComboBox;
+class QListWidget;
+class QSpinBox;
+class QStackedWidget;
+class QSlider;
+class QLabel;
+
+class PreferencesDialog final : public QDialog
+{
+    Q_OBJECT
+
+public:
+    explicit PreferencesDialog(AudioEngine *engine, QWidget *parent = nullptr);
+
+signals:
+    void interfaceOptionsChanged(bool showSpectrum, bool showTrackDetails);
+
+private:
+    void restoreDefaults();
+
+    AudioEngine *m_engine = nullptr;
+    QListWidget *m_categories = nullptr;
+    QStackedWidget *m_pages = nullptr;
+    QComboBox *m_outputDevice = nullptr;
+    QSpinBox *m_bufferDuration = nullptr;
+    QSlider *m_startupVolume = nullptr;
+    QLabel *m_startupVolumeValue = nullptr;
+    QCheckBox *m_restoreSession = nullptr;
+    QCheckBox *m_showSpectrum = nullptr;
+    QCheckBox *m_showTrackDetails = nullptr;
+};

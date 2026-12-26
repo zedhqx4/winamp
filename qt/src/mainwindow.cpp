@@ -1,8 +1,10 @@
 #include "mainwindow.h"
 #include "equalizerdialog.h"
+#include "preferencesdialog.h"
 #include "spectrumwidget.h"
 
 #include <QAction>
+#include <QActionGroup>
 #include <QAbstractItemView>
 #include <QCloseEvent>
 #include <QDir>
@@ -58,6 +60,10 @@ MainWindow::MainWindow(QWidget *parent)
             });
     connect(&m_engine, &AudioEngine::repeatModeChanged,
             this, &MainWindow::updateRepeatButton);
+    connect(&m_engine, &AudioEngine::shuffleChanged, this, [this](bool enabled) {
+        m_shuffleButton->setText(enabled ? QStringLiteral("Shuffle: On")
+                                         : QStringLiteral("Shuffle: Off"));
+    });
     connect(&m_engine, &AudioEngine::spectrumChanged,
             m_spectrumWidget, &SpectrumWidget::setLevels);
 
@@ -128,6 +134,9 @@ void MainWindow::buildUi()
     m_playlist = new QListWidget(central);
     m_playlist->setSelectionMode(QAbstractItemView::SingleSelection);
     m_playlist->setAlternatingRowColors(true);
+    m_playlist->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_playlist, &QListWidget::customContextMenuRequested,
+            this, &MainWindow::showPlaylistContextMenu);
     layout->addWidget(m_playlist, 1);
 
     auto *playlistControls = new QHBoxLayout;
@@ -219,14 +228,6 @@ void MainWindow::buildUi()
 
     setCentralWidget(central);
 
-    auto *space = new QShortcut(QKeySequence(Qt::Key_Space), this);
-    connect(space, &QShortcut::activated, m_playButton, &QPushButton::click);
-    auto *next = new QShortcut(QKeySequence(Qt::Key_N), this);
-    connect(next, &QShortcut::activated, &m_engine, &AudioEngine::next);
-    auto *previous = new QShortcut(QKeySequence(Qt::Key_P), this);
-    connect(previous, &QShortcut::activated, &m_engine, &AudioEngine::previous);
-    auto *remove = new QShortcut(QKeySequence::Delete, this);
-    connect(remove, &QShortcut::activated, this, &MainWindow::removeSelectedTrack);
     auto *moveUp = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
     connect(moveUp, &QShortcut::activated, this,
             [this] { moveSelectedTrack(-1); });
@@ -242,16 +243,20 @@ void MainWindow::buildMenus()
 {
     QMenu *fileMenu = menuBar()->addMenu(QStringLiteral("&File"));
     QAction *addFilesAction = fileMenu->addAction(QStringLiteral("Add &files…"));
+    addFilesAction->setShortcut(QKeySequence::Open);
     QAction *addFolderAction = fileMenu->addAction(QStringLiteral("Add f&older…"));
     QAction *openLocationAction = fileMenu->addAction(QStringLiteral("Open &URL…"));
+    openLocationAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+U")));
     fileMenu->addSeparator();
     QAction *openPlaylistAction = fileMenu->addAction(QStringLiteral("&Open playlist…"));
     QAction *savePlaylistAction = fileMenu->addAction(QStringLiteral("&Save playlist as…"));
     fileMenu->addSeparator();
     QAction *removeAction = fileMenu->addAction(QStringLiteral("&Remove selected track"));
+    removeAction->setShortcut(QKeySequence::Delete);
     QAction *clearAction = fileMenu->addAction(QStringLiteral("&Clear playlist"));
     fileMenu->addSeparator();
     QAction *quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
+    quitAction->setShortcut(QKeySequence::Quit);
 
     connect(addFilesAction, &QAction::triggered, this, &MainWindow::addFiles);
     connect(addFolderAction, &QAction::triggered, this, &MainWindow::addFolder);
@@ -262,13 +267,63 @@ void MainWindow::buildMenus()
     connect(clearAction, &QAction::triggered, &m_engine, &AudioEngine::clearPlaylist);
     connect(quitAction, &QAction::triggered, this, &QWidget::close);
 
+    QMenu *editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
+    QAction *preferencesAction = editMenu->addAction(QStringLiteral("&Preferences…"));
+    preferencesAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+P")));
+    connect(preferencesAction, &QAction::triggered, this, &MainWindow::openPreferences);
+
     QMenu *playbackMenu = menuBar()->addMenu(QStringLiteral("&Playback"));
     QAction *playAction = playbackMenu->addAction(QStringLiteral("Play / Pause"));
+    playAction->setShortcut(QKeySequence(Qt::Key_Space));
+    QAction *stopAction = playbackMenu->addAction(QStringLiteral("Stop"));
     QAction *previousAction = playbackMenu->addAction(QStringLiteral("Previous track"));
+    previousAction->setShortcut(QKeySequence(Qt::Key_P));
     QAction *nextAction = playbackMenu->addAction(QStringLiteral("Next track"));
+    nextAction->setShortcut(QKeySequence(Qt::Key_N));
+    playbackMenu->addSeparator();
+
+    QAction *shuffleAction = playbackMenu->addAction(QStringLiteral("Shuffle"));
+    shuffleAction->setCheckable(true);
+    shuffleAction->setChecked(m_engine.shuffleEnabled());
+    connect(shuffleAction, &QAction::toggled,
+            &m_engine, &AudioEngine::setShuffleEnabled);
+    connect(&m_engine, &AudioEngine::shuffleChanged,
+            shuffleAction, &QAction::setChecked);
+
+    QMenu *repeatMenu = playbackMenu->addMenu(QStringLiteral("Repeat"));
+    auto *repeatGroup = new QActionGroup(this);
+    repeatGroup->setExclusive(true);
+    QAction *repeatOff = repeatMenu->addAction(QStringLiteral("Off"));
+    QAction *repeatAll = repeatMenu->addAction(QStringLiteral("All"));
+    QAction *repeatOne = repeatMenu->addAction(QStringLiteral("One"));
+    for (QAction *action : {repeatOff, repeatAll, repeatOne}) {
+        action->setCheckable(true);
+        repeatGroup->addAction(action);
+    }
+    repeatOff->setChecked(m_engine.repeatMode() == AudioEngine::RepeatMode::Off);
+    repeatAll->setChecked(m_engine.repeatMode() == AudioEngine::RepeatMode::All);
+    repeatOne->setChecked(m_engine.repeatMode() == AudioEngine::RepeatMode::One);
+    connect(repeatOff, &QAction::triggered, this, [this] {
+        m_engine.setRepeatMode(AudioEngine::RepeatMode::Off);
+    });
+    connect(repeatAll, &QAction::triggered, this, [this] {
+        m_engine.setRepeatMode(AudioEngine::RepeatMode::All);
+    });
+    connect(repeatOne, &QAction::triggered, this, [this] {
+        m_engine.setRepeatMode(AudioEngine::RepeatMode::One);
+    });
+    connect(&m_engine, &AudioEngine::repeatModeChanged, this,
+            [repeatOff, repeatAll, repeatOne](AudioEngine::RepeatMode mode) {
+        repeatOff->setChecked(mode == AudioEngine::RepeatMode::Off);
+        repeatAll->setChecked(mode == AudioEngine::RepeatMode::All);
+        repeatOne->setChecked(mode == AudioEngine::RepeatMode::One);
+    });
+
     playbackMenu->addSeparator();
     QAction *equalizerAction = playbackMenu->addAction(QStringLiteral("&Equalizer…"));
+    equalizerAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
     connect(playAction, &QAction::triggered, m_playButton, &QPushButton::click);
+    connect(stopAction, &QAction::triggered, &m_engine, &AudioEngine::stop);
     connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
     connect(nextAction, &QAction::triggered, &m_engine, &AudioEngine::next);
     connect(equalizerAction, &QAction::triggered, this, &MainWindow::openEqualizer);
@@ -276,21 +331,53 @@ void MainWindow::buildMenus()
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
     QAction *spectrumAction = viewMenu->addAction(QStringLiteral("Spectrum visualizer"));
     spectrumAction->setCheckable(true);
-    spectrumAction->setChecked(false);
+    spectrumAction->setChecked(QSettings().value(
+        QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
     connect(spectrumAction, &QAction::toggled,
             m_spectrumWidget, &QWidget::setVisible);
+    QAction *trackDetailsAction = viewMenu->addAction(QStringLiteral("Track technical details"));
+    trackDetailsAction->setCheckable(true);
+    trackDetailsAction->setChecked(QSettings().value(
+        QStringLiteral("interface/showTrackDetails"), true).toBool());
+    connect(trackDetailsAction, &QAction::toggled, this, [this](bool visible) {
+        QSettings().setValue(QStringLiteral("interface/showTrackDetails"), visible);
+        m_trackDetailsLabel->setVisible(visible);
+    });
+
+    QMenu *helpMenu = menuBar()->addMenu(QStringLiteral("&Help"));
+    QAction *shortcutsAction = helpMenu->addAction(QStringLiteral("Keyboard shortcuts"));
+    QAction *aboutAction = helpMenu->addAction(QStringLiteral("About Linamp"));
+    connect(shortcutsAction, &QAction::triggered, this, &MainWindow::showKeyboardShortcuts);
+    connect(aboutAction, &QAction::triggered, this, &MainWindow::showAbout);
 }
 
 void MainWindow::restoreSession()
 {
     QSettings settings;
-    m_volumeSlider->setValue(settings.value(QStringLiteral("volume"), 70).toInt());
-    m_engine.setShuffleEnabled(settings.value(QStringLiteral("shuffle"), false).toBool());
+    const int defaultVolume = qBound(
+        0, settings.value(QStringLiteral("playback/startupVolume"), 70).toInt(), 100);
+    const bool restoreSession = settings.value(
+        QStringLiteral("general/restoreLastSession"), true).toBool();
+
+    m_volumeSlider->setValue(defaultVolume);
+    if (restoreSession) {
+        m_volumeSlider->setValue(qBound(
+            0, settings.value(QStringLiteral("volume"), defaultVolume).toInt(), 100));
+        m_engine.setShuffleEnabled(settings.value(
+            QStringLiteral("shuffle"), false).toBool());
+        const int repeat = qBound(0, settings.value(
+            QStringLiteral("repeat"), 0).toInt(), 2);
+        m_engine.setRepeatMode(static_cast<AudioEngine::RepeatMode>(repeat));
+        const QString playlistPath = sessionPlaylistPath();
+        if (QFileInfo::exists(playlistPath))
+            m_engine.loadPlaylist(playlistPath);
+    } else {
+        m_engine.setShuffleEnabled(false);
+        m_engine.setRepeatMode(AudioEngine::RepeatMode::Off);
+    }
+
     m_shuffleButton->setText(m_engine.shuffleEnabled()
         ? QStringLiteral("Shuffle: On") : QStringLiteral("Shuffle: Off"));
-
-    const int repeat = qBound(0, settings.value(QStringLiteral("repeat"), 0).toInt(), 2);
-    m_engine.setRepeatMode(static_cast<AudioEngine::RepeatMode>(repeat));
     updateRepeatButton(m_engine.repeatMode());
 
     EqualizerSettings equalizer;
@@ -301,15 +388,20 @@ void MainWindow::restoreSession()
             QStringLiteral("equalizer/band%1").arg(i), 0.0).toFloat();
     }
     m_engine.setEqualizerSettings(equalizer);
+    m_engine.setVolume(m_volumeSlider->value() / 100.0f);
 
-    const QString playlistPath = sessionPlaylistPath();
-    if (QFileInfo::exists(playlistPath))
-        m_engine.loadPlaylist(playlistPath);
+    m_spectrumWidget->setVisible(settings.value(
+        QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
+    m_trackDetailsLabel->setVisible(settings.value(
+        QStringLiteral("interface/showTrackDetails"), true).toBool());
 }
 
 void MainWindow::saveSession()
 {
     QSettings settings;
+    if (!settings.value(QStringLiteral("general/restoreLastSession"), true).toBool())
+        return;
+
     settings.setValue(QStringLiteral("volume"), m_volumeSlider->value());
     settings.setValue(QStringLiteral("shuffle"), m_engine.shuffleEnabled());
     settings.setValue(QStringLiteral("repeat"), static_cast<int>(m_engine.repeatMode()));
@@ -375,6 +467,66 @@ void MainWindow::openEqualizer()
 {
     EqualizerDialog dialog(&m_engine, this);
     dialog.exec();
+}
+
+
+void MainWindow::openPreferences()
+{
+    PreferencesDialog dialog(&m_engine, this);
+    connect(&dialog, &PreferencesDialog::interfaceOptionsChanged,
+            this, [this](bool showSpectrum, bool showTrackDetails) {
+        m_spectrumWidget->setVisible(showSpectrum);
+        m_trackDetailsLabel->setVisible(showTrackDetails);
+    });
+    dialog.exec();
+}
+
+void MainWindow::showKeyboardShortcuts()
+{
+    QMessageBox::information(this, QStringLiteral("Linamp keyboard shortcuts"),
+        QStringLiteral("Space — Play / pause\n"
+                       "N — Next track\n"
+                       "P — Previous track\n"
+                       "Delete — Remove selected track\n"
+                       "Alt + Up / Down — Reorder selected track\n"
+                       "Ctrl + O — Add files\n"
+                       "Ctrl + U — Open stream URL\n"
+                       "Ctrl + P — Preferences\n"
+                       "Ctrl + E — Equalizer\n"
+                       "Ctrl + F — Focus playlist filter"));
+}
+
+void MainWindow::showAbout()
+{
+    QMessageBox::about(this, QStringLiteral("About Linamp"),
+        QStringLiteral("<h3>Linamp 0.1.0</h3>"
+                       "<p>A cross-platform audio player.</p>"
+                       "<p>Playback: FFmpeg decode pipeline with Qt audio output.</p>"
+                       "<p>Equalizer and spectrum analyzer are built into Linamp.</p>"));
+}
+
+void MainWindow::showPlaylistContextMenu(const QPoint &position)
+{
+    const int row = m_playlist->indexAt(position).row();
+    if (row < 0)
+        return;
+    m_playlist->setCurrentRow(row);
+
+    QMenu menu(this);
+    QAction *playAction = menu.addAction(QStringLiteral("Play"));
+    menu.addSeparator();
+    QAction *moveUpAction = menu.addAction(QStringLiteral("Move up"));
+    QAction *moveDownAction = menu.addAction(QStringLiteral("Move down"));
+    QAction *removeAction = menu.addAction(QStringLiteral("Remove"));
+    QAction *selected = menu.exec(m_playlist->mapToGlobal(position));
+    if (selected == playAction)
+        m_engine.playIndex(row);
+    else if (selected == moveUpAction)
+        moveSelectedTrack(-1);
+    else if (selected == moveDownAction)
+        moveSelectedTrack(1);
+    else if (selected == removeAction)
+        removeSelectedTrack();
 }
 
 void MainWindow::openPlaylist()
@@ -462,6 +614,8 @@ void MainWindow::updateTrackMetadata(const TrackMetadata &metadata)
         ? QStringLiteral("Nothing playing") : metadata.title;
     m_trackLabel->setText(title);
     m_trackDetailsLabel->setText(formatTrackDetails(metadata));
+    m_trackDetailsLabel->setVisible(QSettings().value(
+        QStringLiteral("interface/showTrackDetails"), true).toBool());
 
     const int index = m_engine.currentIndex();
     if (index >= 0 && index < m_playlist->count()) {

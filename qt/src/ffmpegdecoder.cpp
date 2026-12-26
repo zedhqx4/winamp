@@ -190,12 +190,12 @@ bool FfmpegDecoder::open(const QUrl &source,
         *metadata = {};
         const AVDictionary *streamTags = m_stream->metadata;
         const AVDictionary *formatTags = m_format->metadata;
-        metadata->title = readTag(streamTags, formatTags, {"title", "TIT2"});
-        metadata->artist = readTag(streamTags, formatTags, {"artist", "author", "TPE1"});
-        metadata->album = readTag(streamTags, formatTags, {"album", "TALB"});
+        metadata->title = readTag(streamTags, formatTags, {"title", "TIT2", "INAM"});
+        metadata->artist = readTag(streamTags, formatTags, {"artist", "author", "TPE1", "IART"});
+        metadata->album = readTag(streamTags, formatTags, {"album", "TALB", "IPRD"});
         metadata->albumArtist = readTag(streamTags, formatTags, {"album_artist", "albumartist", "TPE2"});
-        metadata->genre = readTag(streamTags, formatTags, {"genre", "TCON"});
-        metadata->date = readTag(streamTags, formatTags, {"date", "year", "originaldate", "TDRC", "TYER"});
+        metadata->genre = readTag(streamTags, formatTags, {"genre", "TCON", "IGNR"});
+        metadata->date = readTag(streamTags, formatTags, {"date", "year", "originaldate", "TDRC", "TYER", "ICRD"});
         metadata->comment = readTag(streamTags, formatTags, {"comment", "description"});
         metadata->codec = decoder->long_name
             ? QString::fromUtf8(decoder->long_name) : QString::fromUtf8(decoder->name);

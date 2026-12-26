@@ -7,6 +7,7 @@ extern "C" {
 
 #include <QAudioDevice>
 #include <QMediaDevices>
+#include <QSettings>
 #include <QMutexLocker>
 
 #include <algorithm>
@@ -142,23 +143,11 @@ qint64 PcmBufferDevice::writeData(const char *, qint64)
 FfmpegPlaybackBackend::FfmpegPlaybackBackend(QObject *parent)
     : PlaybackBackend(parent)
 {
-    const QAudioDevice device = QMediaDevices::defaultAudioOutput();
-    if (!device.isNull()) {
-        m_outputFormat = device.preferredFormat();
-        const AVSampleFormat sampleFormat =
-            ffmpegSampleFormat(m_outputFormat.sampleFormat());
-
-        if (sampleFormat != AV_SAMPLE_FMT_NONE
-            && m_outputFormat.sampleRate() > 0
-            && m_outputFormat.channelCount() > 0) {
-            m_sink = new QAudioSink(device, m_outputFormat, this);
-            m_bytesPerFrame = m_outputFormat.channelCount()
-                * av_get_bytes_per_sample(sampleFormat);
-            m_bytesPerSecond = m_bytesPerFrame * m_outputFormat.sampleRate();
-            m_sink->setBufferSize(std::max(m_bytesPerSecond / 8, m_bytesPerFrame * 256));
-            m_sink->setVolume(m_volume);
-        }
-    }
+    QSettings settings;
+    m_outputDeviceId = settings.value(QStringLiteral("audio/outputDeviceId")).toByteArray();
+    m_outputBufferMs = qBound(50,
+        settings.value(QStringLiteral("audio/outputBufferMs"), 125).toInt(), 1000);
+    configureAudioOutput();
 
     connect(&m_pollTimer, &QTimer::timeout,
             this, &FfmpegPlaybackBackend::pollPlayback);
@@ -173,6 +162,76 @@ FfmpegPlaybackBackend::FfmpegPlaybackBackend(QObject *parent)
     });
     m_pollTimer.setInterval(50);
     m_pollTimer.start();
+}
+
+bool FfmpegPlaybackBackend::configureAudioOutput()
+{
+    if (m_sink) {
+        m_sink->stop();
+        delete m_sink;
+        m_sink = nullptr;
+    }
+
+    QAudioDevice device;
+    if (!m_outputDeviceId.isEmpty()) {
+        for (const QAudioDevice &candidate : QMediaDevices::audioOutputs()) {
+            if (candidate.id() == m_outputDeviceId) {
+                device = candidate;
+                break;
+            }
+        }
+    }
+    if (device.isNull()) {
+        device = QMediaDevices::defaultAudioOutput();
+        if (!m_outputDeviceId.isEmpty()) {
+            m_outputDeviceId.clear();
+            QSettings().setValue(QStringLiteral("audio/outputDeviceId"), QByteArray());
+        }
+    }
+    if (device.isNull())
+        return false;
+
+    const QAudioFormat format = device.preferredFormat();
+    const AVSampleFormat sampleFormat = ffmpegSampleFormat(format.sampleFormat());
+    if (sampleFormat == AV_SAMPLE_FMT_NONE
+        || format.sampleRate() <= 0 || format.channelCount() <= 0)
+        return false;
+
+    m_outputFormat = format;
+    m_sink = new QAudioSink(device, m_outputFormat, this);
+    m_bytesPerFrame = m_outputFormat.channelCount()
+        * av_get_bytes_per_sample(sampleFormat);
+    m_bytesPerSecond = m_bytesPerFrame * m_outputFormat.sampleRate();
+    const int requestedBytes = m_bytesPerSecond * m_outputBufferMs / 1000;
+    m_sink->setBufferSize(std::max(requestedBytes, m_bytesPerFrame * 256));
+    m_sink->setVolume(m_volume);
+    return true;
+}
+
+void FfmpegPlaybackBackend::reconfigureAudioOutput()
+{
+    const State previousState = m_state.load(std::memory_order_relaxed);
+    const bool restart = previousState != State::Stopped && !m_source.isEmpty();
+    const bool wasPaused = previousState == State::Paused;
+    const qint64 previousPosition = m_positionMs.load(std::memory_order_relaxed);
+    const QUrl source = m_source;
+
+    if (restart)
+        stop();
+
+    if (!configureAudioOutput()) {
+        emit errorOccurred(QStringLiteral("The selected audio output is unavailable or unsupported."));
+        return;
+    }
+
+    if (restart) {
+        setSource(source);
+        play();
+        if (previousPosition > 0)
+            seek(previousPosition);
+        if (wasPaused)
+            pause();
+    }
 }
 
 FfmpegPlaybackBackend::~FfmpegPlaybackBackend()
@@ -371,6 +430,36 @@ EqualizerSettings FfmpegPlaybackBackend::equalizerSettings() const
     return m_equalizer.settings();
 }
 
+QByteArray FfmpegPlaybackBackend::outputDeviceId() const
+{
+    return m_outputDeviceId;
+}
+
+void FfmpegPlaybackBackend::setOutputDeviceId(const QByteArray &id)
+{
+    if (m_outputDeviceId == id)
+        return;
+    m_outputDeviceId = id;
+    QSettings().setValue(QStringLiteral("audio/outputDeviceId"), id);
+    reconfigureAudioOutput();
+}
+
+int FfmpegPlaybackBackend::outputBufferMs() const
+{
+    return m_outputBufferMs;
+}
+
+void FfmpegPlaybackBackend::setOutputBufferMs(int durationMs)
+{
+    const int bounded = qBound(50, durationMs, 1000);
+    if (m_outputBufferMs == bounded)
+        return;
+    m_outputBufferMs = bounded;
+    QSettings().setValue(QStringLiteral("audio/outputBufferMs"), bounded);
+    reconfigureAudioOutput();
+}
+
+
 PlaybackBackend::State FfmpegPlaybackBackend::state() const
 {
     return m_state.load(std::memory_order_relaxed);
@@ -521,6 +610,10 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
         if (m_stopRequested.load(std::memory_order_relaxed))
             break;
 
+        waitForControl();
+        if (m_stopRequested.load(std::memory_order_relaxed))
+            break;
+
         qint64 seekPosition = 0;
         if (takeSeekRequest(&seekPosition)) {
             if (!decoder.seek(seekPosition, &error)) {
@@ -529,11 +622,9 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
                 break;
             }
             m_spectrumAnalyzer.reset();
+            if (m_paused.load(std::memory_order_relaxed))
+                continue;
         }
-
-        waitForControl();
-        if (m_stopRequested.load(std::memory_order_relaxed))
-            break;
 
         const uint64_t frameGeneration =
             m_decodeGeneration.load(std::memory_order_relaxed);

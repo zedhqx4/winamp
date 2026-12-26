@@ -1,0 +1,304 @@
+#include "preferencesdialog.h"
+
+#include "audioengine.h"
+
+#include <QAbstractItemView>
+#include <QAudioDevice>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFont>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QLabel>
+#include <QListWidget>
+#include <QMediaDevices>
+#include <QPushButton>
+#include <QSettings>
+#include <QSlider>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QVBoxLayout>
+
+namespace {
+QLabel *description(const QString &text, QWidget *parent)
+{
+    auto *label = new QLabel(text, parent);
+    label->setWordWrap(true);
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return label;
+}
+
+QWidget *makeInfoPage(const QString &heading, const QString &body, QWidget *parent)
+{
+    auto *page = new QWidget(parent);
+    auto *layout = new QVBoxLayout(page);
+    auto *title = new QLabel(heading, page);
+    QFont font = title->font();
+    font.setBold(true);
+    font.setPointSize(font.pointSize() + 2);
+    title->setFont(font);
+    layout->addWidget(title);
+    layout->addWidget(description(body, page));
+    layout->addStretch();
+    return page;
+}
+}
+
+PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
+    : QDialog(parent), m_engine(engine)
+{
+    setWindowTitle(QStringLiteral("Linamp Preferences"));
+    resize(720, 500);
+    setModal(true);
+
+    QSettings settings;
+    auto *root = new QVBoxLayout(this);
+    auto *content = new QHBoxLayout;
+    m_categories = new QListWidget(this);
+    m_categories->setFixedWidth(155);
+    m_categories->setSpacing(2);
+    m_pages = new QStackedWidget(this);
+    content->addWidget(m_categories);
+    content->addWidget(m_pages, 1);
+    root->addLayout(content, 1);
+
+    const QStringList categoryNames{
+        QStringLiteral("General"), QStringLiteral("Audio"),
+        QStringLiteral("Playback"), QStringLiteral("Library"),
+        QStringLiteral("Interface"), QStringLiteral("Keyboard"),
+        QStringLiteral("Components")
+    };
+    for (const QString &name : categoryNames)
+        m_categories->addItem(name);
+
+    // General
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        auto *group = new QGroupBox(QStringLiteral("Session"), page);
+        auto *groupLayout = new QVBoxLayout(group);
+        m_restoreSession = new QCheckBox(
+            QStringLiteral("Restore the previous playlist and playback settings on startup"), group);
+        m_restoreSession->setChecked(settings.value(
+            QStringLiteral("general/restoreLastSession"), true).toBool());
+        groupLayout->addWidget(m_restoreSession);
+        groupLayout->addWidget(description(
+            QStringLiteral("When disabled, Linamp starts with an empty playlist and the default volume. "
+                           "The current session is not written when the application closes."), group));
+        layout->addWidget(group);
+        layout->addWidget(description(
+            QStringLiteral("Preferences are stored in the operating system's application settings "
+                           "location. Playlist files remain ordinary M3U/M3U8 files."), page));
+        layout->addStretch();
+        m_pages->addWidget(page);
+        connect(m_restoreSession, &QCheckBox::toggled, this, [](bool enabled) {
+            QSettings().setValue(QStringLiteral("general/restoreLastSession"), enabled);
+        });
+    }
+
+    // Audio
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        auto *form = new QGridLayout;
+        form->setColumnStretch(1, 1);
+        form->addWidget(new QLabel(QStringLiteral("Output device"), page), 0, 0);
+        m_outputDevice = new QComboBox(page);
+        m_outputDevice->addItem(QStringLiteral("System default"), QByteArray());
+        const QList<QAudioDevice> devices = QMediaDevices::audioOutputs();
+        for (const QAudioDevice &device : devices)
+            m_outputDevice->addItem(device.description(), device.id());
+        const QByteArray selectedId = m_engine ? m_engine->outputDeviceId() : QByteArray();
+        int selectedIndex = 0;
+        for (int i = 1; i < m_outputDevice->count(); ++i) {
+            if (m_outputDevice->itemData(i).toByteArray() == selectedId
+                && !selectedId.isEmpty()) {
+                selectedIndex = i;
+                break;
+            }
+        }
+        m_outputDevice->setCurrentIndex(selectedIndex);
+        form->addWidget(m_outputDevice, 0, 1);
+
+        form->addWidget(new QLabel(QStringLiteral("Output buffer"), page), 1, 0);
+        auto *bufferRow = new QWidget(page);
+        auto *bufferLayout = new QHBoxLayout(bufferRow);
+        bufferLayout->setContentsMargins(0, 0, 0, 0);
+        m_bufferDuration = new QSpinBox(bufferRow);
+        m_bufferDuration->setRange(50, 1000);
+        m_bufferDuration->setSingleStep(25);
+        m_bufferDuration->setSuffix(QStringLiteral(" ms"));
+        m_bufferDuration->setValue(m_engine ? m_engine->outputBufferMs() : 125);
+        bufferLayout->addWidget(m_bufferDuration);
+        bufferLayout->addWidget(description(
+            QStringLiteral("Lower values reduce latency; higher values can improve stability on slower systems."),
+            bufferRow), 1);
+        form->addWidget(bufferRow, 1, 1);
+        layout->addLayout(form);
+        layout->addWidget(description(
+            QStringLiteral("Changing the output device or buffer briefly restarts playback at the current position."),
+            page));
+        layout->addStretch();
+        m_pages->addWidget(page);
+
+        connect(m_outputDevice, &QComboBox::currentIndexChanged,
+                this, [this](int index) {
+            if (m_engine)
+                m_engine->setOutputDeviceId(m_outputDevice->itemData(index).toByteArray());
+        });
+        connect(m_bufferDuration, &QSpinBox::editingFinished, this, [this] {
+            if (m_engine)
+                m_engine->setOutputBufferMs(m_bufferDuration->value());
+        });
+    }
+
+    // Playback
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        auto *group = new QGroupBox(QStringLiteral("Startup volume"), page);
+        auto *groupLayout = new QHBoxLayout(group);
+        m_startupVolume = new QSlider(Qt::Horizontal, group);
+        m_startupVolume->setRange(0, 100);
+        m_startupVolume->setValue(settings.value(QStringLiteral("playback/startupVolume"), 70).toInt());
+        m_startupVolumeValue = new QLabel(group);
+        m_startupVolumeValue->setMinimumWidth(42);
+        groupLayout->addWidget(m_startupVolume, 1);
+        groupLayout->addWidget(m_startupVolumeValue);
+        layout->addWidget(group);
+        layout->addWidget(description(
+            QStringLiteral("The ten-band equalizer and repeat/shuffle controls are available from the main window. "
+                           "ReplayGain, crossfade and DSP plug-in hosting are not implemented yet."),
+            page));
+        layout->addStretch();
+        m_pages->addWidget(page);
+        const auto updateStartupVolume = [this](int value) {
+            m_startupVolumeValue->setText(QStringLiteral("%1%").arg(value));
+            QSettings().setValue(QStringLiteral("playback/startupVolume"), value);
+        };
+        connect(m_startupVolume, &QSlider::valueChanged, this, updateStartupVolume);
+        updateStartupVolume(m_startupVolume->value());
+    }
+
+    // Library
+    m_pages->addWidget(makeInfoPage(
+        QStringLiteral("Music library"),
+        QStringLiteral("The current Linamp build can recursively add a folder to the active playlist "
+                       "using File → Add folder. A persistent library database, watched folders, "
+                       "automatic rescanning and smart playlists are not implemented yet."),
+        this));
+
+    // Interface
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        auto *group = new QGroupBox(QStringLiteral("Main window"), page);
+        auto *groupLayout = new QVBoxLayout(group);
+        m_showSpectrum = new QCheckBox(QStringLiteral("Show spectrum visualizer on startup"), group);
+        m_showSpectrum->setChecked(settings.value(
+            QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
+        m_showTrackDetails = new QCheckBox(QStringLiteral("Show technical track information"), group);
+        m_showTrackDetails->setChecked(settings.value(
+            QStringLiteral("interface/showTrackDetails"), true).toBool());
+        groupLayout->addWidget(m_showSpectrum);
+        groupLayout->addWidget(m_showTrackDetails);
+        layout->addWidget(group);
+        layout->addWidget(description(
+            QStringLiteral("These options control functional elements of the current Qt interface. "
+                           "Visual skins and the classic Winamp skin engine are separate work."),
+            page));
+        layout->addStretch();
+        m_pages->addWidget(page);
+
+        connect(m_showSpectrum, &QCheckBox::toggled, this, [this](bool enabled) {
+            QSettings().setValue(QStringLiteral("interface/showSpectrumOnStartup"), enabled);
+            emit interfaceOptionsChanged(enabled, m_showTrackDetails->isChecked());
+        });
+        connect(m_showTrackDetails, &QCheckBox::toggled, this, [this](bool enabled) {
+            QSettings().setValue(QStringLiteral("interface/showTrackDetails"), enabled);
+            emit interfaceOptionsChanged(m_showSpectrum->isChecked(), enabled);
+        });
+    }
+
+    // Keyboard reference
+    {
+        auto *page = new QWidget(this);
+        auto *layout = new QVBoxLayout(page);
+        layout->addWidget(new QLabel(QStringLiteral("Keyboard shortcuts"), page));
+        auto *table = new QTableWidget(10, 2, page);
+        table->setHorizontalHeaderLabels({QStringLiteral("Shortcut"), QStringLiteral("Action")});
+        const QStringList keys{
+            QStringLiteral("Space"), QStringLiteral("N"), QStringLiteral("P"),
+            QStringLiteral("Delete"), QStringLiteral("Alt + Up"),
+            QStringLiteral("Alt + Down"), QStringLiteral("Ctrl + O"),
+            QStringLiteral("Ctrl + U"), QStringLiteral("Ctrl + P"),
+            QStringLiteral("Ctrl + E")
+        };
+        const QStringList actions{
+            QStringLiteral("Play / pause"), QStringLiteral("Next track"),
+            QStringLiteral("Previous track"), QStringLiteral("Remove selected track"),
+            QStringLiteral("Move selected track up"), QStringLiteral("Move selected track down"),
+            QStringLiteral("Add files"), QStringLiteral("Open stream URL"),
+            QStringLiteral("Preferences"), QStringLiteral("Equalizer")
+        };
+        for (int row = 0; row < keys.size(); ++row) {
+            table->setItem(row, 0, new QTableWidgetItem(keys.at(row)));
+            table->setItem(row, 1, new QTableWidgetItem(actions.at(row)));
+        }
+        table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+        table->setSelectionMode(QAbstractItemView::NoSelection);
+        table->horizontalHeader()->setStretchLastSection(true);
+        table->verticalHeader()->hide();
+        layout->addWidget(table);
+        layout->addStretch();
+        m_pages->addWidget(page);
+    }
+
+    // Components / plug-in architecture status
+    m_pages->addWidget(makeInfoPage(
+        QStringLiteral("Built-in components"),
+        QStringLiteral("Decoder: FFmpeg libraries. Audio output: Qt Multimedia / platform audio device. "
+                       "Processing: Linamp ten-band equalizer. Visualization: Linamp 32-band FFT. "
+                       "The original Winamp binary plug-in ABI and third-party input/output/DSP/visualization "
+                       "plug-in loader have not been ported."),
+        this));
+
+    m_categories->setCurrentRow(0);
+    connect(m_categories, &QListWidget::currentRowChanged,
+            m_pages, &QStackedWidget::setCurrentIndex);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    auto *defaults = new QPushButton(QStringLiteral("Restore defaults"), this);
+    buttons->addButton(defaults, QDialogButtonBox::ResetRole);
+    root->addWidget(buttons);
+    connect(defaults, &QPushButton::clicked, this, &PreferencesDialog::restoreDefaults);
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+void PreferencesDialog::restoreDefaults()
+{
+    if (m_restoreSession)
+        m_restoreSession->setChecked(true);
+    if (m_outputDevice)
+        m_outputDevice->setCurrentIndex(0);
+    if (m_bufferDuration) {
+        m_bufferDuration->setValue(125);
+        if (m_engine)
+            m_engine->setOutputBufferMs(125);
+    }
+    if (m_startupVolume)
+        m_startupVolume->setValue(70);
+    if (m_showSpectrum)
+        m_showSpectrum->setChecked(false);
+    if (m_showTrackDetails)
+        m_showTrackDetails->setChecked(true);
+    if (m_engine)
+        m_engine->setEqualizerSettings(EqualizerSettings{});
+    if (m_startupVolume)
+        QSettings().setValue(QStringLiteral("playback/startupVolume"), 70);
+}
