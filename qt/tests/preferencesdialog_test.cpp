@@ -139,6 +139,14 @@ private slots:
                  QStringLiteral("Ctrl+Alt+P"));
         QVERIFY(changed.count() >= 1);
 
+        auto *clearPlay = dialog.findChild<QPushButton *>(
+            QStringLiteral("shortcutClear_playPause"));
+        QVERIFY(clearPlay);
+        clearPlay->click();
+        QVERIFY(play->keySequence().isEmpty());
+        QVERIFY(QSettings().value(QStringLiteral("shortcuts/playPause")).toString().isEmpty());
+
+        play->setKeySequence(QKeySequence(QStringLiteral("Ctrl+Alt+P")));
         const QKeySequence originalStop = stop->keySequence();
         stop->setKeySequence(QKeySequence(QStringLiteral("Ctrl+P")));
         QCOMPARE(stop->keySequence(), originalStop);

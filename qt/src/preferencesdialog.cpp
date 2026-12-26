@@ -337,9 +337,9 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
                            "Changes are saved immediately and applied to the main window."),
             page));
         const int count = static_cast<int>(sizeof(definitions) / sizeof(definitions[0]));
-        auto *table = new QTableWidget(count, 2, page);
+        auto *table = new QTableWidget(count, 3, page);
         table->setHorizontalHeaderLabels(
-            {QStringLiteral("Action"), QStringLiteral("Shortcut")});
+            {QStringLiteral("Action"), QStringLiteral("Shortcut"), QString()});
         for (int row = 0; row < count; ++row) {
             const ShortcutDefinition &definition = definitions[row];
             table->setItem(row, 0, new QTableWidgetItem(
@@ -353,6 +353,13 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
             editor->setObjectName(QStringLiteral("shortcut_") + id);
             editor->setProperty("defaultShortcut", fallback);
             table->setCellWidget(row, 1, editor);
+            auto *clearButton = new QPushButton(QStringLiteral("Clear"), table);
+            clearButton->setObjectName(QStringLiteral("shortcutClear_") + id);
+            clearButton->setToolTip(QStringLiteral("Remove this keyboard shortcut"));
+            table->setCellWidget(row, 2, clearButton);
+            connect(clearButton, &QPushButton::clicked, editor, [editor] {
+                editor->setKeySequence(QKeySequence{});
+            });
             m_shortcutEditors.push_back(editor);
             m_shortcutIds.push_back(id);
             connect(editor, &QKeySequenceEdit::keySequenceChanged,
@@ -382,7 +389,9 @@ PreferencesDialog::PreferencesDialog(AudioEngine *engine, QWidget *parent)
         }
         table->setEditTriggers(QAbstractItemView::NoEditTriggers);
         table->setSelectionMode(QAbstractItemView::NoSelection);
-        table->horizontalHeader()->setStretchLastSection(true);
+        table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);
+        table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+        table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
         table->verticalHeader()->hide();
         layout->addWidget(table);
         m_shortcutStatus = new QLabel(page);
