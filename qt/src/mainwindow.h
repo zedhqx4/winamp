@@ -7,6 +7,7 @@
 class QCloseEvent;
 class QLabel;
 class QListWidget;
+class QLineEdit;
 class QPushButton;
 class QSlider;
 
@@ -35,6 +36,7 @@ private:
     void savePlaylist();
     void removeSelectedTrack();
     void moveSelectedTrack(int offset);
+    void filterPlaylist(const QString &query);
     void refreshPlaylist();
     void updateCurrentTrack(int index, const QUrl &url);
     void updatePosition(qint64 position);
@@ -45,6 +47,7 @@ private:
 
     AudioEngine m_engine;
     QListWidget *m_playlist = nullptr;
+    QLineEdit *m_searchEdit = nullptr;
     QLabel *m_trackLabel = nullptr;
     QLabel *m_timeLabel = nullptr;
     QSlider *m_positionSlider = nullptr;

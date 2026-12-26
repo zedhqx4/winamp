@@ -51,7 +51,12 @@ AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *pare
     connect(m_backend.get(), &PlaybackBackend::endOfMedia,
             this, &AudioEngine::handleEndOfMedia);
     connect(m_backend.get(), &PlaybackBackend::metadataChanged, this,
-            [this](const QString &) { emit metadataChanged(currentTitle()); });
+            [this](const QString &) {
+                const QString title = currentTitle();
+                if (m_currentIndex >= 0 && !title.isEmpty())
+                    m_displayNames[m_currentIndex] = title;
+                emit metadataChanged(title);
+            });
     connect(m_backend.get(), &PlaybackBackend::errorOccurred,
             this, &AudioEngine::errorOccurred);
 }

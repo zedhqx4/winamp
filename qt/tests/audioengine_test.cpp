@@ -60,7 +60,12 @@ public:
     State state() const override { return m_state; }
     qint64 position() const override { return m_position; }
     qint64 duration() const override { return m_duration; }
-    QString metadataTitle() const override { return QString(); }
+    QString metadataTitle() const override { return m_title; }
+    void setMetadataTitle(const QString &title)
+    {
+        m_title = title;
+        emit metadataChanged(title);
+    }
 
     QUrl source() const { return m_source; }
     int playCount() const { return m_playCount; }
@@ -75,6 +80,7 @@ private:
     qint64 m_duration = 0;
     int m_playCount = 0;
     float m_volume = 1.0f;
+    QString m_title;
 };
 
 class AudioEngineTest final : public QObject
@@ -111,6 +117,22 @@ private slots:
                  QStringLiteral("first.mp3"));
         QCOMPARE(QFileInfo(engine.trackAt(1).toLocalFile()).fileName(),
                  QStringLiteral("second.flac"));
+    }
+
+    void updatesPlaylistNameFromEmbeddedMetadata()
+    {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString path = createFile(directory, QStringLiteral("untagged-file.mp3"));
+        auto backend = std::make_unique<FakePlaybackBackend>();
+        FakePlaybackBackend *backendView = backend.get();
+        AudioEngine engine(std::move(backend));
+        engine.addFiles({path});
+        engine.play();
+
+        backendView->setMetadataTitle(QStringLiteral("Embedded Track Title"));
+        QCOMPARE(engine.displayNameAt(0), QStringLiteral("Embedded Track Title"));
+        QCOMPARE(engine.currentTitle(), QStringLiteral("Embedded Track Title"));
     }
 
     void savesAndLoadsRelativeM3uPaths()

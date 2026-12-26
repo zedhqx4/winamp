@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QKeySequence>
+#include <QLineEdit>
 #include <QLabel>
 #include <QListWidget>
 #include <QMenu>
@@ -80,6 +81,12 @@ void MainWindow::buildUi()
     titleFont.setBold(true);
     m_trackLabel->setFont(titleFont);
     layout->addWidget(m_trackLabel);
+
+    m_searchEdit = new QLineEdit(central);
+    m_searchEdit->setPlaceholderText(QStringLiteral("Filter playlist…"));
+    layout->addWidget(m_searchEdit);
+    connect(m_searchEdit, &QLineEdit::textChanged, this,
+            [this](const QString &query) { filterPlaylist(query); });
 
     m_playlist = new QListWidget(central);
     m_playlist->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -189,6 +196,9 @@ void MainWindow::buildUi()
     auto *moveDown = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Down), this);
     connect(moveDown, &QShortcut::activated, this,
             [this] { moveSelectedTrack(1); });
+    auto *find = new QShortcut(QKeySequence::Find, this);
+    connect(find, &QShortcut::activated, this,
+            [this] { m_searchEdit->setFocus(); });
 }
 
 void MainWindow::buildMenus()
@@ -349,6 +359,16 @@ void MainWindow::refreshPlaylist()
     }
     if (m_engine.currentIndex() >= 0)
         m_playlist->setCurrentRow(m_engine.currentIndex());
+    filterPlaylist(m_searchEdit->text());
+}
+
+void MainWindow::filterPlaylist(const QString &query)
+{
+    const QString needle = query.trimmed();
+    for (int row = 0; row < m_playlist->count(); ++row) {
+        QListWidgetItem *item = m_playlist->item(row);
+        item->setHidden(!item->text().contains(needle, Qt::CaseInsensitive));
+    }
 }
 
 void MainWindow::updateCurrentTrack(int index, const QUrl &url)

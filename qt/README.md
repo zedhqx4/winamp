@@ -10,12 +10,12 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Add individual audio files or recursively scan a folder.
 - Drag and drop local files, folders and HTTP(S) stream URLs.
 - Open a stream directly by URL.
-- Playlist selection and double-click playback.
+- Playlist selection, double-click playback and text filtering.
 - M3U playlist import/export, including relative local paths and HTTP(S) stream entries with `EXTINF` names.
 - Remove, reorder and clear playlist tracks.
 - Play, pause, stop, previous, next, seek and volume.
 - Shuffle and repeat off / all / one.
-- Track title from media metadata, falling back to the playlist name or file name.
+- Track title from media metadata, falling back to the playlist name or file name; resolved titles are retained when saving M3U.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
 - Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering and volume.
