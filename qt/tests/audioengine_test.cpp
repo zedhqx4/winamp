@@ -473,7 +473,7 @@ private slots:
         PcmEqualizer equalizer;
         equalizer.configure(48000, 1, QAudioFormat::Int16);
 
-        QByteArray pcm(4800 * 2, '\\0');
+        QByteArray pcm(4800 * 2, '\0');
         for (int i = 0; i < 4800; ++i) {
             const double phase = 2.0 * 3.141592653589793 * 1000.0 * i / 48000.0;
             const qint16 sample = static_cast<qint16>(std::sin(phase) * 7000.0);
@@ -491,7 +491,7 @@ private slots:
         PcmEqualizer equalizer;
         equalizer.configure(48000, 1, QAudioFormat::Int16);
 
-        QByteArray pcm(4800 * 2, '\\0');
+        QByteArray pcm(4800 * 2, '\0');
         for (int i = 0; i < 4800; ++i) {
             const double phase = 2.0 * 3.141592653589793 * 1000.0 * i / 48000.0;
             const qint16 sample = static_cast<qint16>(std::sin(phase) * 7000.0);
