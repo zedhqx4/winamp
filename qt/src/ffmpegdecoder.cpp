@@ -2,6 +2,7 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QStringList>
 
 extern "C" {
 #include <libavutil/channel_layout.h>

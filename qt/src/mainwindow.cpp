@@ -473,8 +473,10 @@ void MainWindow::updateTrackMetadata(const TrackMetadata &metadata)
 QString MainWindow::formatTrackDetails(const TrackMetadata &metadata) const
 {
     QStringList peopleAndAlbum;
-    if (!metadata.artist.isEmpty())
-        peopleAndAlbum.push_back(metadata.artist);
+    const QString artist = !metadata.artist.isEmpty()
+        ? metadata.artist : metadata.albumArtist;
+    if (!artist.isEmpty())
+        peopleAndAlbum.push_back(artist);
     if (!metadata.album.isEmpty())
         peopleAndAlbum.push_back(metadata.album);
 
@@ -499,6 +501,18 @@ QString MainWindow::formatTrackDetails(const TrackMetadata &metadata) const
         details.push_back(metadata.genre);
     if (!metadata.date.isEmpty())
         details.push_back(metadata.date);
+    if (metadata.trackNumber > 0) {
+        QString track = QStringLiteral("Track %1").arg(metadata.trackNumber);
+        if (metadata.trackTotal > 0)
+            track += QStringLiteral("/%1").arg(metadata.trackTotal);
+        details.push_back(track);
+    }
+    if (metadata.discNumber > 0) {
+        QString disc = QStringLiteral("Disc %1").arg(metadata.discNumber);
+        if (metadata.discTotal > 0)
+            disc += QStringLiteral("/%1").arg(metadata.discTotal);
+        details.push_back(disc);
+    }
     if (!technical.isEmpty())
         details.push_back(technical.join(QStringLiteral(" · ")));
     return details.join(QStringLiteral("    |    "));
