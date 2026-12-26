@@ -1,0 +1,582 @@
+#include "ffmpegplaybackbackend.h"
+#include "ffmpegdecoder.h"
+
+extern "C" {
+#include <libavutil/samplefmt.h>
+}
+
+#include <QAudioDevice>
+#include <QMediaDevices>
+#include <QMutexLocker>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <utility>
+
+namespace {
+AVSampleFormat ffmpegSampleFormat(QAudioFormat::SampleFormat format)
+{
+    switch (format) {
+    case QAudioFormat::UInt8:
+        return AV_SAMPLE_FMT_U8;
+    case QAudioFormat::Int16:
+        return AV_SAMPLE_FMT_S16;
+    case QAudioFormat::Int32:
+        return AV_SAMPLE_FMT_S32;
+    case QAudioFormat::Float:
+        return AV_SAMPLE_FMT_FLT;
+    case QAudioFormat::Unknown:
+    default:
+        return AV_SAMPLE_FMT_NONE;
+    }
+}
+}
+
+PcmBufferDevice::PcmBufferDevice(QObject *parent)
+    : QIODevice(parent)
+{
+    open(QIODevice::ReadOnly);
+}
+
+bool PcmBufferDevice::isSequential() const
+{
+    return true;
+}
+
+qint64 PcmBufferDevice::bytesAvailable() const
+{
+    QMutexLocker locker(&m_mutex);
+    return (m_buffer.size() - m_readOffset) + QIODevice::bytesAvailable();
+}
+
+void PcmBufferDevice::clear()
+{
+    QMutexLocker locker(&m_mutex);
+    m_buffer.clear();
+    m_readOffset = 0;
+    m_spaceAvailable.wakeAll();
+}
+
+void PcmBufferDevice::wakeAll()
+{
+    QMutexLocker locker(&m_mutex);
+    m_spaceAvailable.wakeAll();
+}
+
+bool PcmBufferDevice::writePcm(const QByteArray &pcm,
+                               const std::atomic_bool &stopRequested,
+                               const std::atomic_bool &paused,
+                               const std::atomic_uint64_t &generation,
+                               uint64_t writerGeneration)
+{
+    qsizetype offset = 0;
+    while (offset < pcm.size()) {
+        m_mutex.lock();
+
+        qsizetype available = m_buffer.size() - m_readOffset;
+        while ((available >= MaximumBufferedBytes || paused.load(std::memory_order_relaxed))
+               && !stopRequested.load(std::memory_order_relaxed)) {
+            m_spaceAvailable.wait(&m_mutex, 25);
+            available = m_buffer.size() - m_readOffset;
+        }
+
+        if (stopRequested.load(std::memory_order_relaxed)
+            || generation.load(std::memory_order_relaxed) != writerGeneration) {
+            m_mutex.unlock();
+            return false;
+        }
+
+        if (m_readOffset > 0) {
+            m_buffer.remove(0, m_readOffset);
+            m_readOffset = 0;
+            available = m_buffer.size();
+        }
+
+        const qsizetype room = MaximumBufferedBytes - available;
+        const qsizetype amount = std::min(room, pcm.size() - offset);
+        if (amount > 0) {
+            m_buffer.append(pcm.constData() + offset, amount);
+            offset += amount;
+        }
+
+        m_mutex.unlock();
+    }
+
+    return true;
+}
+
+qint64 PcmBufferDevice::readData(char *data, qint64 maxSize)
+{
+    if (maxSize <= 0)
+        return 0;
+
+    QMutexLocker locker(&m_mutex);
+    const qsizetype available = m_buffer.size() - m_readOffset;
+    const qsizetype amount = std::min<qsizetype>(
+        available, static_cast<qsizetype>(maxSize));
+
+    if (amount <= 0)
+        return 0;
+
+    std::memcpy(data, m_buffer.constData() + m_readOffset,
+                static_cast<size_t>(amount));
+    m_readOffset += amount;
+
+    if (m_readOffset == m_buffer.size()) {
+        m_buffer.clear();
+        m_readOffset = 0;
+    }
+
+    m_spaceAvailable.wakeAll();
+    return amount;
+}
+
+qint64 PcmBufferDevice::writeData(const char *, qint64)
+{
+    return -1;
+}
+
+FfmpegPlaybackBackend::FfmpegPlaybackBackend(QObject *parent)
+    : PlaybackBackend(parent)
+{
+    const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    if (!device.isNull()) {
+        m_outputFormat = device.preferredFormat();
+        const AVSampleFormat sampleFormat =
+            ffmpegSampleFormat(m_outputFormat.sampleFormat());
+
+        if (sampleFormat != AV_SAMPLE_FMT_NONE
+            && m_outputFormat.sampleRate() > 0
+            && m_outputFormat.channelCount() > 0) {
+            m_sink = new QAudioSink(device, m_outputFormat, this);
+            m_bytesPerFrame = m_outputFormat.channelCount()
+                * av_get_bytes_per_sample(sampleFormat);
+            m_bytesPerSecond = m_bytesPerFrame * m_outputFormat.sampleRate();
+            m_sink->setBufferSize(std::max(m_bytesPerSecond / 4, m_bytesPerFrame * 256));
+            m_sink->setVolume(m_volume);
+        }
+    }
+
+    connect(&m_pollTimer, &QTimer::timeout,
+            this, &FfmpegPlaybackBackend::pollPlayback);
+    m_pollTimer.setInterval(50);
+    m_pollTimer.start();
+}
+
+FfmpegPlaybackBackend::~FfmpegPlaybackBackend()
+{
+    stop();
+    if (m_sink)
+        m_sink->stop();
+    m_pcmDevice.close();
+}
+
+void FfmpegPlaybackBackend::setSource(const QUrl &source)
+{
+    stop();
+    m_source = source;
+    m_durationMs.store(-1, std::memory_order_relaxed);
+    m_seekBaseMs.store(0, std::memory_order_relaxed);
+    m_positionMs.store(0, std::memory_order_relaxed);
+
+    {
+        QMutexLocker locker(&m_metadataMutex);
+        m_metadataTitle.clear();
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_controlMutex);
+        m_seekRequested = false;
+        m_pendingSeekMs = 0;
+    }
+
+    emit durationChanged(-1);
+    emit positionChanged(0);
+    emit metadataChanged(QString());
+}
+
+void FfmpegPlaybackBackend::play()
+{
+    if (m_source.isEmpty())
+        return;
+
+    if (!m_sink) {
+        emit errorOccurred(QStringLiteral("No supported audio output device is available."));
+        return;
+    }
+
+    if (m_paused.exchange(false, std::memory_order_relaxed)) {
+        m_sink->resume();
+        m_pcmDevice.wakeAll();
+        m_controlChanged.notify_all();
+        setState(State::Playing);
+        return;
+    }
+
+    if (m_workerRunning.load(std::memory_order_relaxed))
+        return;
+
+    if (m_decodeFinished.load(std::memory_order_relaxed) && !m_endEmitted) {
+        // Decoding has reached EOF, but the last PCM buffers are still playing.
+        startOutput();
+        return;
+    }
+
+    if (m_worker.joinable())
+        m_worker.join();
+
+    const bool restartingFinishedTrack = m_decodeFinished.load(std::memory_order_relaxed);
+    m_stopRequested.store(false, std::memory_order_relaxed);
+    m_decodeFinished.store(false, std::memory_order_relaxed);
+    m_decodeFailed.store(false, std::memory_order_relaxed);
+    m_framesDecoded.store(0, std::memory_order_relaxed);
+    m_endEmitted = false;
+
+    if (restartingFinishedTrack) {
+        m_seekBaseMs.store(0, std::memory_order_relaxed);
+        m_positionMs.store(0, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(m_controlMutex);
+        m_seekRequested = false;
+        m_pendingSeekMs = 0;
+        emit positionChanged(0);
+    }
+
+    m_paused.store(false, std::memory_order_relaxed);
+    m_pcmDevice.clear();
+    m_sink->reset();
+    m_sink->setVolume(m_volume);
+    m_workerRunning.store(true, std::memory_order_relaxed);
+    setState(State::Playing);
+
+    const QUrl source = m_source;
+    m_worker = std::thread(&FfmpegPlaybackBackend::decodeLoop, this, source);
+}
+
+void FfmpegPlaybackBackend::pause()
+{
+    if (m_state.load(std::memory_order_relaxed) != State::Playing)
+        return;
+
+    if (!m_paused.exchange(true, std::memory_order_relaxed)) {
+        if (m_sink)
+            m_sink->suspend();
+        m_pcmDevice.wakeAll();
+        m_controlChanged.notify_all();
+        setState(State::Paused);
+    }
+}
+
+void FfmpegPlaybackBackend::stop()
+{
+    m_stopRequested.store(true, std::memory_order_relaxed);
+    m_decodeGeneration.fetch_add(1, std::memory_order_relaxed);
+    m_paused.store(false, std::memory_order_relaxed);
+    m_controlChanged.notify_all();
+    m_pcmDevice.wakeAll();
+
+    if (m_worker.joinable())
+        m_worker.join();
+
+    m_workerRunning.store(false, std::memory_order_relaxed);
+    m_decodeFinished.store(false, std::memory_order_relaxed);
+    m_decodeFailed.store(false, std::memory_order_relaxed);
+    m_framesDecoded.store(0, std::memory_order_relaxed);
+
+    if (m_sink)
+        m_sink->stop();
+    m_pcmDevice.clear();
+
+    m_seekBaseMs.store(0, std::memory_order_relaxed);
+    m_positionMs.store(0, std::memory_order_relaxed);
+    setState(State::Stopped);
+    emit positionChanged(0);
+}
+
+void FfmpegPlaybackBackend::seek(qint64 position)
+{
+    const qint64 target = std::max<qint64>(0, position);
+    const qint64 duration = m_durationMs.load(std::memory_order_relaxed);
+    const qint64 clamped = duration >= 0 ? std::min(target, duration) : target;
+
+    m_seekBaseMs.store(clamped, std::memory_order_relaxed);
+    m_positionMs.store(clamped, std::memory_order_relaxed);
+    m_framesDecoded.store(0, std::memory_order_relaxed);
+    m_decodeGeneration.fetch_add(1, std::memory_order_relaxed);
+    m_pcmDevice.clear();
+
+    {
+        std::lock_guard<std::mutex> lock(m_controlMutex);
+        m_pendingSeekMs = clamped;
+        m_seekRequested = true;
+    }
+    m_controlChanged.notify_all();
+
+    const bool restartDecoder = !m_workerRunning.load(std::memory_order_relaxed)
+        && m_decodeFinished.load(std::memory_order_relaxed)
+        && !m_source.isEmpty();
+
+    if (restartDecoder) {
+        if (m_worker.joinable())
+            m_worker.join();
+        m_stopRequested.store(false, std::memory_order_relaxed);
+        m_decodeFinished.store(false, std::memory_order_relaxed);
+        m_decodeFailed.store(false, std::memory_order_relaxed);
+        m_framesDecoded.store(0, std::memory_order_relaxed);
+        m_endEmitted = false;
+        m_pcmDevice.clear();
+        m_workerRunning.store(true, std::memory_order_relaxed);
+        const QUrl source = m_source;
+        m_worker = std::thread(&FfmpegPlaybackBackend::decodeLoop, this, source);
+    }
+
+    if (m_sink && (m_workerRunning.load(std::memory_order_relaxed)
+                   || m_decodeFinished.load(std::memory_order_relaxed))) {
+        m_sink->reset();
+        m_sink->start(&m_pcmDevice);
+        if (m_paused.load(std::memory_order_relaxed))
+            m_sink->suspend();
+        else
+            setState(State::Playing);
+    }
+
+    emit positionChanged(clamped);
+}
+
+void FfmpegPlaybackBackend::setVolume(float volume)
+{
+    m_volume = qBound(0.0f, volume, 1.0f);
+    if (m_sink)
+        m_sink->setVolume(m_volume);
+}
+
+PlaybackBackend::State FfmpegPlaybackBackend::state() const
+{
+    return m_state.load(std::memory_order_relaxed);
+}
+
+qint64 FfmpegPlaybackBackend::position() const
+{
+    return m_positionMs.load(std::memory_order_relaxed);
+}
+
+qint64 FfmpegPlaybackBackend::duration() const
+{
+    return m_durationMs.load(std::memory_order_relaxed);
+}
+
+QString FfmpegPlaybackBackend::metadataTitle() const
+{
+    QMutexLocker locker(&m_metadataMutex);
+    return m_metadataTitle;
+}
+
+void FfmpegPlaybackBackend::startOutput()
+{
+    if (!m_sink || m_stopRequested.load(std::memory_order_relaxed))
+        return;
+
+    if (m_sink->state() == QAudio::StoppedState
+        || m_sink->state() == QAudio::IdleState) {
+        m_sink->start(&m_pcmDevice);
+        m_sink->setVolume(m_volume);
+    }
+
+    if (m_paused.load(std::memory_order_relaxed)) {
+        m_sink->suspend();
+        setState(State::Paused);
+    } else {
+        setState(State::Playing);
+    }
+}
+
+void FfmpegPlaybackBackend::pollPlayback()
+{
+    if (m_sink && m_state.load(std::memory_order_relaxed) == State::Playing) {
+        qint64 position = m_seekBaseMs.load(std::memory_order_relaxed)
+            + m_sink->processedUSecs() / 1000;
+        const qint64 duration = m_durationMs.load(std::memory_order_relaxed);
+        if (duration >= 0)
+            position = std::min(position, duration);
+
+        if (position != m_positionMs.exchange(position, std::memory_order_relaxed))
+            emit positionChanged(position);
+    }
+
+    if (!m_decodeFinished.load(std::memory_order_relaxed) || m_endEmitted)
+        return;
+
+    if (m_decodeFailed.load(std::memory_order_relaxed)) {
+        m_endEmitted = true;
+        if (m_sink)
+            m_sink->stop();
+        setState(State::Stopped);
+        return;
+    }
+
+    if (m_state.load(std::memory_order_relaxed) == State::Paused)
+        return;
+
+    if (!m_sink || m_bytesPerSecond <= 0) {
+        m_endEmitted = true;
+        setState(State::Stopped);
+        emit endOfMedia();
+        return;
+    }
+
+    if (m_pcmDevice.bytesAvailable() != 0)
+        return;
+
+    const qint64 decodedFrames = m_framesDecoded.load(std::memory_order_relaxed);
+    if (decodedFrames == 0) {
+        m_endEmitted = true;
+        m_sink->stop();
+        setState(State::Stopped);
+        emit errorOccurred(QStringLiteral("The source contained no decodable audio."));
+        return;
+    }
+    const qint64 expectedUsecs = decodedFrames * 1000000 / m_outputFormat.sampleRate();
+    if (m_sink->processedUSecs() + 100000 < expectedUsecs)
+        return;
+
+    m_endEmitted = true;
+    m_sink->stop();
+
+    if (m_worker.joinable())
+        m_worker.join();
+
+    m_workerRunning.store(false, std::memory_order_relaxed);
+    const qint64 duration = m_durationMs.load(std::memory_order_relaxed);
+    if (duration >= 0) {
+        m_positionMs.store(duration, std::memory_order_relaxed);
+        emit positionChanged(duration);
+    }
+    setState(State::Stopped);
+    emit endOfMedia();
+}
+
+void FfmpegPlaybackBackend::decodeLoop(QUrl source)
+{
+    FfmpegDecoder decoder;
+    const AVSampleFormat sampleFormat =
+        ffmpegSampleFormat(m_outputFormat.sampleFormat());
+
+    QString title;
+    QString error;
+    qint64 durationMs = -1;
+    if (!decoder.open(source,
+                      m_outputFormat.sampleRate(),
+                      m_outputFormat.channelCount(),
+                      sampleFormat,
+                      &m_stopRequested,
+                      &title,
+                      &durationMs,
+                      &error)) {
+        if (!m_stopRequested.load(std::memory_order_relaxed)) {
+            emit errorOccurred(error);
+            m_decodeFailed.store(true, std::memory_order_relaxed);
+        }
+        m_decodeFinished.store(true, std::memory_order_relaxed);
+        m_workerRunning.store(false, std::memory_order_relaxed);
+        return;
+    }
+
+    {
+        QMutexLocker locker(&m_metadataMutex);
+        m_metadataTitle = title;
+    }
+    m_durationMs.store(durationMs, std::memory_order_relaxed);
+    emit metadataChanged(title);
+    emit durationChanged(durationMs);
+    QMetaObject::invokeMethod(this, "startOutput", Qt::QueuedConnection);
+
+    for (;;) {
+        if (m_stopRequested.load(std::memory_order_relaxed))
+            break;
+
+        qint64 seekPosition = 0;
+        if (takeSeekRequest(&seekPosition)) {
+            if (!decoder.seek(seekPosition, &error)) {
+                emit errorOccurred(error);
+                m_decodeFailed.store(true, std::memory_order_relaxed);
+                break;
+            }
+        }
+
+        waitForControl();
+        if (m_stopRequested.load(std::memory_order_relaxed))
+            break;
+
+        const uint64_t frameGeneration =
+            m_decodeGeneration.load(std::memory_order_relaxed);
+        QByteArray pcm;
+        qint64 timestampMs = 0;
+        const FfmpegDecoder::Result result = decoder.read(&pcm, &timestampMs, &error);
+
+        if (result == FfmpegDecoder::Result::Frame) {
+            if (pcm.isEmpty())
+                continue;
+
+            if (!m_pcmDevice.writePcm(pcm, m_stopRequested, m_paused,
+                                      m_decodeGeneration, frameGeneration)) {
+                if (!m_stopRequested.load(std::memory_order_relaxed)
+                    && m_decodeGeneration.load(std::memory_order_relaxed) != frameGeneration)
+                    continue;
+                break;
+            }
+
+            if (m_bytesPerFrame > 0)
+                m_framesDecoded.fetch_add(pcm.size() / m_bytesPerFrame,
+                                          std::memory_order_relaxed);
+            continue;
+        }
+
+        if (result == FfmpegDecoder::Result::End)
+            break;
+
+        emit errorOccurred(error);
+        m_decodeFailed.store(true, std::memory_order_relaxed);
+        break;
+    }
+
+    decoder.close();
+    m_decodeFinished.store(true, std::memory_order_relaxed);
+    m_workerRunning.store(false, std::memory_order_relaxed);
+}
+
+void FfmpegPlaybackBackend::setState(State state)
+{
+    if (m_state.exchange(state, std::memory_order_relaxed) != state)
+        emit stateChanged(state);
+}
+
+void FfmpegPlaybackBackend::waitForControl()
+{
+    std::unique_lock<std::mutex> lock(m_controlMutex);
+    m_controlChanged.wait(lock, [this] {
+        return m_stopRequested.load(std::memory_order_relaxed)
+            || !m_paused.load(std::memory_order_relaxed)
+            || m_seekRequested;
+    });
+}
+
+bool FfmpegPlaybackBackend::takeSeekRequest(qint64 *positionMs)
+{
+    std::lock_guard<std::mutex> lock(m_controlMutex);
+    if (!m_seekRequested)
+        return false;
+
+    *positionMs = m_pendingSeekMs;
+    m_seekRequested = false;
+    return true;
+}
+
+void FfmpegPlaybackBackend::resetOutput()
+{
+    if (!m_sink)
+        return;
+    m_sink->reset();
+    m_sink->start(&m_pcmDevice);
+    if (m_paused.load(std::memory_order_relaxed))
+        m_sink->suspend();
+}

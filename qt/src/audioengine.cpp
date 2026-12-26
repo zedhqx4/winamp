@@ -1,5 +1,5 @@
 #include "audioengine.h"
-#include "qtmultimediabackend.h"
+#include "ffmpegplaybackbackend.h"
 
 #include <QDir>
 #include <QDirIterator>
@@ -40,7 +40,7 @@ AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *pare
       m_backend(std::move(backend))
 {
     if (!m_backend)
-        m_backend = std::make_unique<QtMultimediaBackend>();
+        m_backend = std::make_unique<FfmpegPlaybackBackend>();
 
     connect(m_backend.get(), &PlaybackBackend::positionChanged,
             this, &AudioEngine::positionChanged);

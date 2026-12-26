@@ -347,6 +347,11 @@ private slots:
             decodedBytes += pcm.size();
         }
         QVERIFY(decodedBytes >= 48000 * 2 * 2 * 19 / 100);
+
+        QVERIFY2(decoder.seek(100, &error), qPrintable(error));
+        const auto afterSeek = decoder.read(&pcm, &timestamp, &error);
+        QVERIFY2(afterSeek == FfmpegDecoder::Result::Frame, qPrintable(error));
+        QVERIFY(timestamp >= 95);
     }
 
     void clampsVolume()

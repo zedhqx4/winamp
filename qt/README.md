@@ -6,7 +6,8 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 
 - Native Qt Widgets application.
 - Playback control behind a replaceable `PlaybackBackend` interface.
-- Initial playback adapter using Qt Multimedia (`QMediaPlayer` + `QAudioOutput`).
+- FFmpeg demuxing, decoding and sample-rate/channel/sample-format conversion to PCM.
+- Qt `QAudioSink` output using the host system audio device.
 - Add individual audio files or recursively scan a folder.
 - Drag and drop local files, folders and HTTP(S) stream URLs.
 - Open a stream directly by URL or pass files, folders and streams on the command line.
@@ -18,11 +19,11 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Track title from media metadata, falling back to the playlist name or file name; resolved titles are retained when saving M3U.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
-- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata and volume.
+- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, WAV decoding, PCM resampling and decoder seeking.
 - CI smoke-launches the desktop window with Qt's offscreen platform plugin.
 - Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected), Alt+Up/Down (reorder).
 
-The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The FFmpeg decoder is being introduced as a standalone, testable PCM decode layer. The Qt Multimedia adapter remains the playback backend until the FFmpeg-to-audio-device pipeline lands.
+The UI and playlist logic do not depend on Qt Multimedia. A future decoder/output implementation can implement `PlaybackBackend` without rewriting the window or playlist behavior. The active playback path is FFmpeg → PCM ring buffer → Qt `QAudioSink`. Qt supplies the platform audio-device integration; it does not decode the media. This keeps the decoder and playback control path independent from the desktop widgets.
 
 ## Build
 

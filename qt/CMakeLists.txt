@@ -25,10 +25,10 @@ pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
 qt_add_executable(linamp
     src/main.cpp
     src/playbackbackend.h
-    src/qtmultimediabackend.h
-    src/qtmultimediabackend.cpp
     src/ffmpegdecoder.h
     src/ffmpegdecoder.cpp
+    src/ffmpegplaybackbackend.h
+    src/ffmpegplaybackbackend.cpp
     src/audioengine.h
     src/audioengine.cpp
     src/mainwindow.h
@@ -77,10 +77,10 @@ if(BUILD_TESTING)
         src/playbackbackend.h
         src/audioengine.h
         src/audioengine.cpp
-        src/qtmultimediabackend.h
-        src/qtmultimediabackend.cpp
         src/ffmpegdecoder.h
         src/ffmpegdecoder.cpp
+        src/ffmpegplaybackbackend.h
+        src/ffmpegplaybackbackend.cpp
     )
 
     target_include_directories(linamp_tests PRIVATE src)
