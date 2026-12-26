@@ -17,6 +17,7 @@ public:
                    int channelCount,
                    QAudioFormat::SampleFormat sampleFormat);
     bool process(const QByteArray &pcm, QVector<float> *levels);
+    void reset();
 
 private:
     float readSample(const char *data) const;

@@ -35,6 +35,12 @@ void SpectrumAnalyzer::configure(int sampleRate,
         m_bytesPerSample = 0;
 }
 
+void SpectrumAnalyzer::reset()
+{
+    m_samples.fill(0.0f);
+    m_filledSamples = 0;
+}
+
 bool SpectrumAnalyzer::process(const QByteArray &pcm, QVector<float> *levels)
 {
     if (!levels || m_bytesPerSample <= 0 || m_channelCount <= 0 || pcm.isEmpty())

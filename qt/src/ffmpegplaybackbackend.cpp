@@ -528,6 +528,7 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
                 m_decodeFailed.store(true, std::memory_order_relaxed);
                 break;
             }
+            m_spectrumAnalyzer.reset();
         }
 
         waitForControl();
