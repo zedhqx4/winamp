@@ -2,6 +2,7 @@
 #include "ffmpegdecoder.h"
 #include "ffmpegplaybackbackend.h"
 #include "pcmequalizer.h"
+#include "spectrumanalyzer.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -10,6 +11,7 @@
 #include <QtEndian>
 #include <QtTest>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <memory>
@@ -542,6 +544,34 @@ private slots:
         const EqualizerSettings clamped = equalizer.settings();
         QCOMPARE(clamped.preampDb, 12.0f);
         QCOMPARE(clamped.bandsDb[5], -12.0f);
+    }
+
+
+    void spectrumAnalyzerFindsOneKilohertzTone()
+    {
+        constexpr int SampleRate = 48000;
+        constexpr int SampleCount = SpectrumAnalyzer::FftSize;
+        QByteArray pcm(SampleCount * 2, '\0');
+
+        for (int i = 0; i < SampleCount; ++i) {
+            const double phase = 2.0 * 3.141592653589793 * 1000.0
+                * static_cast<double>(i) / SampleRate;
+            const qint16 sample = static_cast<qint16>(std::sin(phase) * 7000.0);
+            qToLittleEndian(static_cast<quint16>(sample),
+                            reinterpret_cast<uchar *>(pcm.data() + i * 2));
+        }
+
+        SpectrumAnalyzer analyzer;
+        analyzer.configure(SampleRate, 1, QAudioFormat::Int16);
+        QVector<float> levels;
+        QVERIFY(analyzer.process(pcm, &levels));
+        QCOMPARE(levels.size(), SpectrumAnalyzer::BandCount);
+
+        const auto peak = std::max_element(levels.cbegin(), levels.cend());
+        QVERIFY(peak != levels.cend());
+        QVERIFY(*peak > 0.65f);
+        const int peakBand = static_cast<int>(std::distance(levels.cbegin(), peak));
+        QVERIFY(peakBand >= 15 && peakBand <= 20);
     }
 
     void clampsVolume()

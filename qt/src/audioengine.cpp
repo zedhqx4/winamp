@@ -59,6 +59,8 @@ AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *pare
             });
     connect(m_backend.get(), &PlaybackBackend::errorOccurred,
             this, &AudioEngine::errorOccurred);
+    connect(m_backend.get(), &PlaybackBackend::spectrumChanged,
+            this, &AudioEngine::spectrumChanged);
 }
 
 void AudioEngine::addFiles(const QStringList &paths)

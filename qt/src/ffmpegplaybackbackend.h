@@ -1,6 +1,7 @@
 #pragma once
 
 #include "playbackbackend.h"
+#include "spectrumanalyzer.h"
 
 #include <QAudioFormat>
 #include <QAudioSink>
@@ -80,6 +81,7 @@ private:
     QAudioSink *m_sink = nullptr;
     QAudioFormat m_outputFormat;
     PcmEqualizer m_equalizer;
+    SpectrumAnalyzer m_spectrumAnalyzer;
     QTimer m_pollTimer;
 
     std::thread m_worker;

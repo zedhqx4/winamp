@@ -16,12 +16,13 @@ The Qt client is the new desktop application entry point for the `linamp` branch
 - Remove, reorder and clear playlist tracks.
 - Play, pause, stop, previous, next, seek and volume.
 - Ten-band graphic equalizer (31 Hz to 16 kHz), preamp and live adjustment.
+- Optional 32-band logarithmic spectrum visualizer, computed from post-EQ PCM.
 - Equalizer settings persisted between sessions.
 - Shuffle and repeat off / all / one.
 - Track title from media metadata, falling back to the playlist name or file name; resolved titles are retained when saving M3U.
 - Playback error reporting.
 - Automatic session restore: playlist, volume, shuffle and repeat mode.
-- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, equalizer bypass/boost/clamping, WAV decoding, PCM resampling and decoder seeking.
+- Unit tests for local/remote playlist handling, navigation, repeat modes, removal, reordering, metadata, volume, equalizer bypass/boost/clamping, FFT tone detection, WAV decoding, PCM resampling and decoder seeking.
 - CI smoke-launches the desktop window with Qt's offscreen platform plugin.
 - Keyboard shortcuts: Space (play/pause), N (next), P (previous), Delete (remove selected), Alt+Up/Down (reorder).
 

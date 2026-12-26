@@ -81,6 +81,10 @@ qt_add_executable(linamp
     src/pcmequalizer.cpp
     src/equalizerdialog.h
     src/equalizerdialog.cpp
+    src/spectrumanalyzer.h
+    src/spectrumanalyzer.cpp
+    src/spectrumwidget.h
+    src/spectrumwidget.cpp
     src/ffmpegdecoder.h
     src/ffmpegdecoder.cpp
     src/ffmpegplaybackbackend.h
@@ -134,6 +138,8 @@ if(BUILD_TESTING)
         src/playbackbackend.h
         src/pcmequalizer.h
         src/pcmequalizer.cpp
+        src/spectrumanalyzer.h
+        src/spectrumanalyzer.cpp
         src/audioengine.h
         src/audioengine.cpp
         src/ffmpegdecoder.h

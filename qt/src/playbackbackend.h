@@ -2,6 +2,8 @@
 
 #include "pcmequalizer.h"
 
+#include <QVector>
+
 #include <QObject>
 #include <QUrl>
 
@@ -41,4 +43,5 @@ signals:
     void metadataChanged(const QString &title);
     void endOfMedia();
     void errorOccurred(const QString &message);
+    void spectrumChanged(const QVector<float> &levels);
 };

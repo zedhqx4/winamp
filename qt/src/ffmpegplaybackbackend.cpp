@@ -509,6 +509,9 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
     m_equalizer.configure(m_outputFormat.sampleRate(),
                           m_outputFormat.channelCount(),
                           m_outputFormat.sampleFormat());
+    m_spectrumAnalyzer.configure(m_outputFormat.sampleRate(),
+                                 m_outputFormat.channelCount(),
+                                 m_outputFormat.sampleFormat());
     m_durationMs.store(durationMs, std::memory_order_relaxed);
     emit metadataChanged(title);
     emit durationChanged(durationMs);
@@ -542,6 +545,10 @@ void FfmpegPlaybackBackend::decodeLoop(QUrl source)
                 continue;
 
             m_equalizer.process(pcm);
+
+            QVector<float> spectrumLevels;
+            if (m_spectrumAnalyzer.process(pcm, &spectrumLevels))
+                emit spectrumChanged(spectrumLevels);
 
             if (!m_pcmDevice.writePcm(pcm, m_stopRequested, m_paused,
                                       m_decodeGeneration, frameGeneration)) {

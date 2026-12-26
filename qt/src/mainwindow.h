@@ -10,6 +10,7 @@ class QListWidget;
 class QLineEdit;
 class QPushButton;
 class QSlider;
+class SpectrumWidget;
 
 class MainWindow final : public QMainWindow
 {
@@ -57,5 +58,6 @@ private:
     QPushButton *m_playButton = nullptr;
     QPushButton *m_shuffleButton = nullptr;
     QPushButton *m_repeatButton = nullptr;
+    SpectrumWidget *m_spectrumWidget = nullptr;
     bool m_seeking = false;
 };

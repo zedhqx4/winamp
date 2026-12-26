@@ -72,6 +72,7 @@ signals:
     void repeatModeChanged(AudioEngine::RepeatMode mode);
     void shuffleChanged(bool enabled);
     void equalizerChanged();
+    void spectrumChanged(const QVector<float> &levels);
 
 private:
     void handleEndOfMedia();

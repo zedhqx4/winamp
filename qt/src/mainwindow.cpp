@@ -1,5 +1,6 @@
 #include "mainwindow.h"
 #include "equalizerdialog.h"
+#include "spectrumwidget.h"
 
 #include <QAction>
 #include <QAbstractItemView>
@@ -65,6 +66,8 @@ MainWindow::MainWindow(QWidget *parent)
             });
     connect(&m_engine, &AudioEngine::repeatModeChanged,
             this, &MainWindow::updateRepeatButton);
+    connect(&m_engine, &AudioEngine::spectrumChanged,
+            m_spectrumWidget, &SpectrumWidget::setLevels);
 
     restoreSession();
     statusBar()->showMessage(QStringLiteral("Ready — drop audio files or choose File → Add files"));
@@ -113,6 +116,11 @@ void MainWindow::buildUi()
     titleFont.setBold(true);
     m_trackLabel->setFont(titleFont);
     layout->addWidget(m_trackLabel);
+
+    m_spectrumWidget = new SpectrumWidget(central);
+    m_spectrumWidget->setMinimumHeight(88);
+    m_spectrumWidget->hide();
+    layout->addWidget(m_spectrumWidget);
 
     m_searchEdit = new QLineEdit(central);
     m_searchEdit->setPlaceholderText(QStringLiteral("Filter playlist…"));
@@ -267,6 +275,13 @@ void MainWindow::buildMenus()
     connect(previousAction, &QAction::triggered, &m_engine, &AudioEngine::previous);
     connect(nextAction, &QAction::triggered, &m_engine, &AudioEngine::next);
     connect(equalizerAction, &QAction::triggered, this, &MainWindow::openEqualizer);
+
+    QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
+    QAction *spectrumAction = viewMenu->addAction(QStringLiteral("Spectrum visualizer"));
+    spectrumAction->setCheckable(true);
+    spectrumAction->setChecked(false);
+    connect(spectrumAction, &QAction::toggled,
+            m_spectrumWidget, &QWidget::setVisible);
 }
 
 void MainWindow::restoreSession()
