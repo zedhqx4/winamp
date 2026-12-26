@@ -35,6 +35,10 @@ target_compile_definitions(linamp PRIVATE
     QT_NO_CAST_TO_ASCII
 )
 
+if(WIN32)
+    set_target_properties(linamp PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
 if(APPLE)
     set_target_properties(linamp PROPERTIES
         MACOSX_BUNDLE TRUE

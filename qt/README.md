@@ -32,9 +32,10 @@ Requirements: CMake 3.21+, a C++17 compiler, and Qt 6.4+ with the Widgets, Multi
 cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
 cmake --build build/qt --parallel
 ctest --test-dir build/qt --output-on-failure
+cmake --install build/qt --prefix ~/.local
 ```
 
-On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations.
+On Arch Linux, the relevant system packages are `cmake`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
 
 ## Not implemented yet
 
