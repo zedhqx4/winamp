@@ -1,11 +1,13 @@
 #pragma once
 
-#include <QAudioOutput>
-#include <QMediaPlayer>
+#include "playbackbackend.h"
+
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
 #include <QVector>
+
+#include <memory>
 
 class AudioEngine final : public QObject
 {
@@ -19,7 +21,8 @@ public:
     };
     Q_ENUM(RepeatMode)
 
-    explicit AudioEngine(QObject *parent = nullptr);
+    explicit AudioEngine(std::unique_ptr<PlaybackBackend> backend = {},
+                         QObject *parent = nullptr);
 
     void addFiles(const QStringList &paths);
     void addFolder(const QString &path);
@@ -56,7 +59,7 @@ signals:
     void currentTrackChanged(int index, const QUrl &url);
     void positionChanged(qint64 position);
     void durationChanged(qint64 duration);
-    void playbackStateChanged(QMediaPlayer::PlaybackState state);
+    void playbackStateChanged(PlaybackBackend::State state);
     void metadataChanged(const QString &title);
     void errorOccurred(const QString &message);
     void repeatModeChanged(AudioEngine::RepeatMode mode);
@@ -67,8 +70,7 @@ private:
     int nextIndex() const;
     QString titleForUrl(const QUrl &url) const;
 
-    QMediaPlayer m_player;
-    QAudioOutput m_audioOutput;
+    std::unique_ptr<PlaybackBackend> m_backend;
     QVector<QUrl> m_playlist;
     int m_currentIndex = -1;
     bool m_shuffle = false;

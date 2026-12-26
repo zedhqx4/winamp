@@ -15,6 +15,9 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Multimedia)
 
 qt_add_executable(linamp
     src/main.cpp
+    src/playbackbackend.h
+    src/qtmultimediabackend.h
+    src/qtmultimediabackend.cpp
     src/audioengine.h
     src/audioengine.cpp
     src/mainwindow.h

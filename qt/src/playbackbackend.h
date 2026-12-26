@@ -1,0 +1,40 @@
+#pragma once
+
+#include <QObject>
+#include <QUrl>
+
+class PlaybackBackend : public QObject
+{
+    Q_OBJECT
+
+public:
+    enum class State {
+        Stopped,
+        Playing,
+        Paused
+    };
+    Q_ENUM(State)
+
+    explicit PlaybackBackend(QObject *parent = nullptr) : QObject(parent) {}
+    ~PlaybackBackend() override = default;
+
+    virtual void setSource(const QUrl &source) = 0;
+    virtual void play() = 0;
+    virtual void pause() = 0;
+    virtual void stop() = 0;
+    virtual void seek(qint64 position) = 0;
+    virtual void setVolume(float volume) = 0;
+
+    virtual State state() const = 0;
+    virtual qint64 position() const = 0;
+    virtual qint64 duration() const = 0;
+    virtual QString metadataTitle() const = 0;
+
+signals:
+    void positionChanged(qint64 position);
+    void durationChanged(qint64 duration);
+    void stateChanged(PlaybackBackend::State state);
+    void metadataChanged(const QString &title);
+    void endOfMedia();
+    void errorOccurred(const QString &message);
+};

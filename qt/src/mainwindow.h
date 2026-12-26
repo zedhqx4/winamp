@@ -32,7 +32,7 @@ private:
     void updateCurrentTrack(int index, const QUrl &url);
     void updatePosition(qint64 position);
     void updateDuration(qint64 duration);
-    void updatePlaybackState(QMediaPlayer::PlaybackState state);
+    void updatePlaybackState(PlaybackBackend::State state);
     void updateRepeatButton(AudioEngine::RepeatMode mode);
     QString formatTime(qint64 milliseconds) const;
 

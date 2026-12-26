@@ -1,10 +1,10 @@
 #include "audioengine.h"
+#include "qtmultimediabackend.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
-#include <QMediaMetaData>
 #include <QRandomGenerator>
 #include <QSet>
 #include <QTextStream>
@@ -29,29 +29,23 @@ const QStringList &audioNameFilters()
 }
 }
 
-AudioEngine::AudioEngine(QObject *parent)
-    : QObject(parent)
+AudioEngine::AudioEngine(std::unique_ptr<PlaybackBackend> backend, QObject *parent)
+    : QObject(parent),
+      m_backend(backend ? std::move(backend)
+                        : std::make_unique<QtMultimediaBackend>())
 {
-    m_player.setAudioOutput(&m_audioOutput);
-
-    connect(&m_player, &QMediaPlayer::positionChanged,
+    connect(m_backend.get(), &PlaybackBackend::positionChanged,
             this, &AudioEngine::positionChanged);
-    connect(&m_player, &QMediaPlayer::durationChanged,
+    connect(m_backend.get(), &PlaybackBackend::durationChanged,
             this, &AudioEngine::durationChanged);
-    connect(&m_player, &QMediaPlayer::playbackStateChanged,
+    connect(m_backend.get(), &PlaybackBackend::stateChanged,
             this, &AudioEngine::playbackStateChanged);
-    connect(&m_player, &QMediaPlayer::mediaStatusChanged, this,
-            [this](QMediaPlayer::MediaStatus status) {
-                if (status == QMediaPlayer::EndOfMedia)
-                    handleEndOfMedia();
-            });
-    connect(&m_player, &QMediaPlayer::metaDataChanged, this, [this] {
-        emit metadataChanged(currentTitle());
-    });
-    connect(&m_player, &QMediaPlayer::errorOccurred, this,
-            [this](QMediaPlayer::Error, const QString &message) {
-                emit errorOccurred(message);
-            });
+    connect(m_backend.get(), &PlaybackBackend::endOfMedia,
+            this, &AudioEngine::handleEndOfMedia);
+    connect(m_backend.get(), &PlaybackBackend::metadataChanged, this,
+            [this](const QString &) { emit metadataChanged(currentTitle()); });
+    connect(m_backend.get(), &PlaybackBackend::errorOccurred,
+            this, &AudioEngine::errorOccurred);
 }
 
 void AudioEngine::addFiles(const QStringList &paths)
@@ -128,6 +122,7 @@ bool AudioEngine::savePlaylist(const QString &path) const
         if (url.isLocalFile())
             stream << playlistDirectory.relativeFilePath(url.toLocalFile()) << QLatin1Char('\n');
     }
+    stream.flush();
     return stream.status() == QTextStream::Ok;
 }
 
@@ -136,10 +131,9 @@ bool AudioEngine::removeTrack(int index)
     if (index < 0 || index >= m_playlist.size())
         return false;
 
-    const bool removingCurrent = index == m_currentIndex;
-    if (removingCurrent) {
-        m_player.stop();
-        m_player.setSource(QUrl());
+    if (index == m_currentIndex) {
+        m_backend->stop();
+        m_backend->setSource(QUrl());
         m_currentIndex = -1;
         emit currentTrackChanged(-1, QUrl());
         emit metadataChanged(QString());
@@ -154,8 +148,8 @@ bool AudioEngine::removeTrack(int index)
 
 void AudioEngine::clearPlaylist()
 {
-    m_player.stop();
-    m_player.setSource(QUrl());
+    m_backend->stop();
+    m_backend->setSource(QUrl());
     m_playlist.clear();
     m_currentIndex = -1;
     emit playlistChanged();
@@ -180,7 +174,7 @@ QUrl AudioEngine::trackAt(int index) const
 
 QString AudioEngine::currentTitle() const
 {
-    const QString title = m_player.metaData().stringValue(QMediaMetaData::Title);
+    const QString title = m_backend->metadataTitle();
     if (!title.isEmpty())
         return title;
     return m_currentIndex >= 0 ? titleForUrl(m_playlist.at(m_currentIndex)) : QString();
@@ -199,18 +193,18 @@ void AudioEngine::play()
     if (m_currentIndex < 0)
         playIndex(0);
     else
-        m_player.play();
+        m_backend->play();
 }
 
 void AudioEngine::pause()
 {
-    m_player.pause();
+    m_backend->pause();
 }
 
 void AudioEngine::stop()
 {
-    m_player.stop();
-    m_player.setPosition(0);
+    m_backend->stop();
+    m_backend->seek(0);
 }
 
 void AudioEngine::playIndex(int index)
@@ -219,10 +213,10 @@ void AudioEngine::playIndex(int index)
         return;
 
     m_currentIndex = index;
-    m_player.setSource(m_playlist.at(index));
+    m_backend->setSource(m_playlist.at(index));
     emit currentTrackChanged(m_currentIndex, m_playlist.at(index));
     emit metadataChanged(titleForUrl(m_playlist.at(index)));
-    m_player.play();
+    m_backend->play();
 }
 
 int AudioEngine::nextIndex() const
@@ -258,8 +252,8 @@ void AudioEngine::previous()
     if (m_playlist.isEmpty())
         return;
 
-    if (m_player.position() > 3000) {
-        m_player.setPosition(0);
+    if (m_backend->position() > 3000) {
+        m_backend->seek(0);
         return;
     }
 
@@ -271,27 +265,27 @@ void AudioEngine::previous()
 
 void AudioEngine::seek(qint64 position)
 {
-    m_player.setPosition(position);
+    m_backend->seek(position);
 }
 
 void AudioEngine::setVolume(float volume)
 {
-    m_audioOutput.setVolume(qBound(0.0f, volume, 1.0f));
+    m_backend->setVolume(volume);
 }
 
 bool AudioEngine::isPlaying() const
 {
-    return m_player.playbackState() == QMediaPlayer::PlayingState;
+    return m_backend->state() == PlaybackBackend::State::Playing;
 }
 
 qint64 AudioEngine::position() const
 {
-    return m_player.position();
+    return m_backend->position();
 }
 
 qint64 AudioEngine::duration() const
 {
-    return m_player.duration();
+    return m_backend->duration();
 }
 
 bool AudioEngine::shuffleEnabled() const
@@ -325,8 +319,8 @@ void AudioEngine::cycleRepeatMode()
 void AudioEngine::handleEndOfMedia()
 {
     if (m_repeat == RepeatMode::One && m_currentIndex >= 0) {
-        m_player.setPosition(0);
-        m_player.play();
+        m_backend->seek(0);
+        m_backend->play();
         return;
     }
 

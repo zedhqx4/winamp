@@ -282,9 +282,9 @@ void MainWindow::updateDuration(qint64 duration)
                          + formatTime(duration));
 }
 
-void MainWindow::updatePlaybackState(QMediaPlayer::PlaybackState state)
+void MainWindow::updatePlaybackState(PlaybackBackend::State state)
 {
-    m_playButton->setText(state == QMediaPlayer::PlayingState
+    m_playButton->setText(state == PlaybackBackend::State::Playing
         ? QStringLiteral("Pause") : QStringLiteral("Play"));
 }
 
