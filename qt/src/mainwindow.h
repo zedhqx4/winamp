@@ -61,6 +61,8 @@ private:
     void updateTrackMetadata(const TrackMetadata &metadata);
 
     AudioEngine m_engine;
+    QAction *m_spectrumAction = nullptr;
+    QAction *m_trackDetailsAction = nullptr;
     QHash<QString, QAction *> m_shortcutActions;
     QListWidget *m_playlist = nullptr;
     QLineEdit *m_searchEdit = nullptr;

@@ -27,6 +27,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -340,17 +341,20 @@ void MainWindow::buildMenus()
     connect(equalizerAction, &QAction::triggered, this, &MainWindow::openEqualizer);
 
     QMenu *viewMenu = menuBar()->addMenu(QStringLiteral("&View"));
-    QAction *spectrumAction = viewMenu->addAction(QStringLiteral("Spectrum visualizer"));
-    spectrumAction->setCheckable(true);
-    spectrumAction->setChecked(QSettings().value(
+    m_spectrumAction = viewMenu->addAction(QStringLiteral("Spectrum visualizer"));
+    m_spectrumAction->setCheckable(true);
+    m_spectrumAction->setChecked(QSettings().value(
         QStringLiteral("interface/showSpectrumOnStartup"), false).toBool());
-    connect(spectrumAction, &QAction::toggled,
-            m_spectrumWidget, &QWidget::setVisible);
-    QAction *trackDetailsAction = viewMenu->addAction(QStringLiteral("Track technical details"));
-    trackDetailsAction->setCheckable(true);
-    trackDetailsAction->setChecked(QSettings().value(
+    connect(m_spectrumAction, &QAction::toggled, this, [this](bool visible) {
+        QSettings().setValue(QStringLiteral("interface/showSpectrumOnStartup"), visible);
+        m_spectrumWidget->setVisible(visible);
+    });
+
+    m_trackDetailsAction = viewMenu->addAction(QStringLiteral("Track technical details"));
+    m_trackDetailsAction->setCheckable(true);
+    m_trackDetailsAction->setChecked(QSettings().value(
         QStringLiteral("interface/showTrackDetails"), true).toBool());
-    connect(trackDetailsAction, &QAction::toggled, this, [this](bool visible) {
+    connect(m_trackDetailsAction, &QAction::toggled, this, [this](bool visible) {
         QSettings().setValue(QStringLiteral("interface/showTrackDetails"), visible);
         m_trackDetailsLabel->setVisible(visible);
     });
@@ -525,6 +529,14 @@ void MainWindow::openPreferences()
             this, [this](bool showSpectrum, bool showTrackDetails) {
         m_spectrumWidget->setVisible(showSpectrum);
         m_trackDetailsLabel->setVisible(showTrackDetails);
+        {
+            const QSignalBlocker blocker(m_spectrumAction);
+            m_spectrumAction->setChecked(showSpectrum);
+        }
+        {
+            const QSignalBlocker blocker(m_trackDetailsAction);
+            m_trackDetailsAction->setChecked(showTrackDetails);
+        }
     });
     dialog.exec();
 }
