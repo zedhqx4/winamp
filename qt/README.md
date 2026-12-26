@@ -1,6 +1,6 @@
 # Linamp Qt client
 
-The Qt client is the new desktop application entry point for the `linamp` branch. It is isolated from the legacy Win32 solution so the new application can be built and exercised without the original Visual Studio toolchain.
+Linamp is a native Linux desktop audio player implemented with Qt 6 Widgets. The active player is built for Linux; Windows and macOS packaging are intentionally out of scope.
 
 ## Implemented
 
@@ -37,30 +37,26 @@ The UI and playlist logic do not depend on Qt Multimedia. A future decoder/outpu
 
 ## Build
 
-Requirements: CMake 3.21+, a C++17 compiler, Qt 6.4+ with the Widgets, Multimedia and Test modules, and FFmpeg development libraries (libavformat, libavcodec, libavutil and libswresample). `pkg-config` is optional when FFmpeg is available through standard CMake search paths or `FFMPEG_ROOT`.
+Requirements: CMake 3.21+, a C++17 compiler, Qt 6.4+ with the Widgets, Multimedia and Test modules, FFmpeg development libraries (`libavformat`, `libavcodec`, `libavutil` and `libswresample`) and `pkg-config`.
+
+For Arch Linux, the required development and runtime packages are available from the official repositories:
 
 ```sh
-cmake -S qt -B build/qt -DCMAKE_BUILD_TYPE=Release
+sudo pacman -S --needed base-devel cmake ninja pkgconf qt6-base qt6-multimedia qt6-multimedia-ffmpeg ffmpeg
+```
+
+Configure, compile, run the tests and install into the user's local prefix:
+
+```sh
+cmake -S qt -B build/qt -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
 cmake --build build/qt --parallel
 ctest --test-dir build/qt --output-on-failure
-cmake --install build/qt --prefix ~/.local
+cmake --install build/qt
 ```
 
-On Arch Linux, install `cmake`, `pkgconf`, `ffmpeg`, `qt6-base` and `qt6-multimedia`. The install target also installs a Linux desktop entry and audio/M3U MIME associations. Files, folders and HTTP(S) streams can also be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
+The install target places the executable in `~/.local/bin` and the desktop entry in `~/.local/share/applications`. Make sure `~/.local/bin` is on `PATH`. Files, folders and HTTP(S) streams can be opened directly: `linamp /path/to/music https://example.org/stream.mp3`.
 
-### Runtime dependencies and portable Windows packages
-
-FFmpeg is linked as libraries; the FFmpeg command-line program is not invoked. Its headers and import libraries are build-time dependencies. A Windows portable build can place the required FFmpeg runtime DLLs beside `linamp.exe`, so end users do not have to install FFmpeg separately:
-
-```powershell
-cmake -S qt -B build/qt -DFFMPEG_ROOT=C:/sdk/ffmpeg -DLINAMP_FFMPEG_RUNTIME_DIR=C:/sdk/ffmpeg/bin -DLINAMP_REQUIRE_BUNDLED_FFMPEG=ON
-cmake --build build/qt --config Release
-cmake --install build/qt --config Release --prefix dist/linamp
-windeployqt dist/linamp/bin/linamp.exe
-```
-
-`LINAMP_FFMPEG_RUNTIME_DIR` stages FFmpeg DLLs in the application directory. `windeployqt` stages the Qt runtime and platform plugins. The runtime directory must contain the complete DLL dependency set for the FFmpeg build being used, and the package must include the matching FFmpeg license/notices. This keeps FFmpeg out of the source repository while allowing the player to ship as a self-contained Windows application. Linux distro packages may depend on system FFmpeg libraries; portable Linux packaging still needs its own runtime staging step.
 
 ## Not implemented yet
 
-Classic Winamp input/output plug-ins, third-party DSP plug-in hosting, Winamp skins, the original Winamp playback graph, persistent library database/indexing/file watching, ReplayGain/crossfade and advanced metadata editing still need explicit implementation or cross-platform ports. The current folder list only performs recursive folder-to-playlist scans; it is not a full media-library database.
+Classic Winamp input/output plug-ins, third-party DSP plug-in hosting, Winamp skins, the original Winamp playback graph, persistent library database/indexing/file watching, ReplayGain/crossfade and advanced metadata editing still need explicit implementation. The current folder list only performs recursive folder-to-playlist scans; it is not a full media-library database.

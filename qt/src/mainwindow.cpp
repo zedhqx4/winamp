@@ -7,7 +7,6 @@
 #include <QActionGroup>
 #include <QAbstractItemView>
 #include <QCloseEvent>
-#include <QKeySequence>
 #include <QDir>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -603,7 +602,7 @@ void MainWindow::showAbout()
 {
     QMessageBox::about(this, QStringLiteral("About Linamp"),
         QStringLiteral("<h3>Linamp 0.1.0</h3>"
-                       "<p>A cross-platform audio player.</p>"
+                       "<p>A native Linux desktop audio player.</p>"
                        "<p>Playback: FFmpeg decode pipeline with Qt audio output.</p>"
                        "<p>Equalizer and spectrum analyzer are built into Linamp.</p>"));
 }

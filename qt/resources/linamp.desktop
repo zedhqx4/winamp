@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Linamp
-Comment=Cross-platform audio player
+Comment=Native Linux audio player
 Exec=linamp %U
 TryExec=linamp
 Icon=multimedia-player
