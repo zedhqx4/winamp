@@ -469,9 +469,13 @@ void PreferencesDialog::restoreDefaults()
 
     for (int i = 0; i < m_shortcutEditors.size(); ++i) {
         const QString id = m_shortcutIds.value(i);
-        const QString fallback = m_shortcutEditors.at(i)->property("defaultShortcut").toString();
-        m_shortcutEditors.at(i)->setKeySequence(
-            QKeySequence::fromString(fallback, QKeySequence::PortableText));
+        QKeySequenceEdit *editor = m_shortcutEditors.at(i);
+        const QString fallback = editor->property("defaultShortcut").toString();
+        {
+            QSignalBlocker blocker(editor);
+            editor->setKeySequence(
+                QKeySequence::fromString(fallback, QKeySequence::PortableText));
+        }
         settings.setValue(QStringLiteral("shortcuts/") + id, fallback);
     }
     if (m_shortcutStatus)
