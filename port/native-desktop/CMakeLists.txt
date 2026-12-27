@@ -82,6 +82,28 @@ if(BUILD_TESTING)
     add_test(NAME native_output_plugin_abi
         COMMAND winamp_native_plugin_loader_test $<TARGET_FILE:winamp_native_test_output>
     )
+
+    add_library(winamp_native_test_input MODULE
+        tests/native_input_fixture.cpp
+    )
+    target_include_directories(winamp_native_test_input PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    set_target_properties(winamp_native_test_input PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "winamp_native_test_input"
+    )
+
+    add_executable(winamp_native_input_loader_test
+        tests/native_input_loader_test.cpp
+    )
+    target_include_directories(winamp_native_input_loader_test PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    target_link_libraries(winamp_native_input_loader_test PRIVATE winamp_native_module)
+    add_test(NAME native_input_plugin_abi
+        COMMAND winamp_native_input_loader_test $<TARGET_FILE:winamp_native_test_input>
+    )
 endif()
 
 install(TARGETS winamp_replaygain
