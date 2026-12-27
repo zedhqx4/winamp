@@ -20,6 +20,10 @@ on:
       - port/native-desktop
   workflow_dispatch:
 
+concurrency:
+  group: native-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
