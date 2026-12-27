@@ -125,7 +125,7 @@ int WINAMP_PLUGIN_CALL output_open(int sample_rate, int channels, int bits_per_s
     g_pan = 0;
     g_written_frames = 0;
 
-    const SDL_AudioSpec source_spec = {SDL_AUDIO_F32, channels, sample_rate};
+    const SDL_AudioSpec source_spec = {SDL_AUDIO_F32, static_cast<Uint8>(channels), sample_rate};
     g_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &source_spec, nullptr, nullptr);
     if (!g_stream) {
         close_locked();
@@ -149,10 +149,12 @@ void WINAMP_PLUGIN_CALL output_close()
 int WINAMP_PLUGIN_CALL output_write(char *buffer, int length)
 {
     std::lock_guard<std::mutex> lock(g_mutex);
-    if (!g_stream || !buffer || length < 0 || g_frame_bytes <= 0)
+    if (!g_stream || length < 0 || g_frame_bytes <= 0)
         return -1;
     if (length == 0)
         return 0;
+    if (!buffer)
+        return -1;
     if ((length % g_frame_bytes) != 0)
         return -1;
     if (can_write_locked() < length)
@@ -190,7 +192,7 @@ int WINAMP_PLUGIN_CALL output_is_playing()
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_stream)
         return 0;
-    return (!g_paused || queued_frames_locked() > 0) ? 1 : 0;
+    return queued_frames_locked() > 0 ? 1 : 0;
 }
 
 int WINAMP_PLUGIN_CALL output_pause(int pause)
