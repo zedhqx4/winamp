@@ -169,6 +169,6 @@ int main(void)
         return 1;
     if (test_replaygain() != 0)
         return 1;
-    puts("Native ReplayGain/IIR tests passed.");
+    puts("Native Winamp PCM/ReplayGain/IIR tests passed.");
     return 0;
 }
