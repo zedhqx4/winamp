@@ -199,7 +199,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_LIST_DIR}/platform"
             "${WINAMP_SOURCE_ROOT}/Src/Winamp"
         )
-        target_link_libraries(winamp_native_sdl3_output_probe PRIVATE winamp_native_module)
+        target_link_libraries(winamp_native_sdl3_output_probe PRIVATE winamp_native_module SDL3::SDL3)
         add_test(NAME native_sdl3_output_descriptor
             COMMAND winamp_native_sdl3_output_probe $<TARGET_FILE:out_sdl3>
         )
