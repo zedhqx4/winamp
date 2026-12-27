@@ -134,6 +134,69 @@ int nsutil_alpha_PremultiplyValue_RGB8(void *image, size_t image_stride, int wid
     return 0;
 }
 
+int nsutil_image_Recolor_RGB32(uint32_t *destination_image, size_t destination_stride, uint32_t R, uint32_t G, uint32_t B, uint32_t width, uint32_t height)
+{
+    auto *destination = reinterpret_cast<uint8_t *>(destination_image);
+    if (!destination_image || width == 0 || height == 0 || width > std::numeric_limits<size_t>::max() / 4
+        || destination_stride < static_cast<size_t>(width) * 4)
+        return -1;
+
+    // Match the original IPP ColorTwist diagonal matrix, including its
+    // B/G/R coefficient order. The AC4 operation leaves alpha unchanged.
+    const double gains[3] = {
+        static_cast<double>(B) / 65536.0,
+        static_cast<double>(G) / 65536.0,
+        static_cast<double>(R) / 65536.0
+    };
+    for (uint32_t y = 0; y < height; ++y) {
+        uint8_t *row = destination + static_cast<size_t>(y) * destination_stride;
+        for (uint32_t x = 0; x < width; ++x) {
+            uint8_t *pixel = row + static_cast<size_t>(x) * 4;
+            for (int channel = 0; channel < 3; ++channel) {
+                const double value = static_cast<double>(pixel[channel]) * gains[channel];
+                const long rounded = std::lround(value);
+                pixel[channel] = static_cast<uint8_t>(std::clamp(rounded, 0L, 255L));
+            }
+        }
+    }
+    return 0;
+}
+
+int nsutil_image_Convert_YUV420_RGB32(uint32_t *destination_image, size_t destination_stride, uint32_t width, uint32_t height, const uint8_t *planes[3], const size_t strides[3])
+{
+    auto *destination = reinterpret_cast<uint8_t *>(destination_image);
+    if (!destination_image || !planes || !strides || !planes[0] || !planes[1] || !planes[2]
+        || width < 2 || height < 2 || (width & 1u) != 0 || (height & 1u) != 0
+        || width > std::numeric_limits<size_t>::max() / 4
+        || destination_stride < static_cast<size_t>(width) * 4
+        || strides[0] < width || strides[1] < width / 2 || strides[2] < width / 2)
+        return -1;
+
+    // Intel IPP's YUV420ToRGB uses the Y'UV equations documented for IPP.
+    // Each U/V sample is shared by the corresponding 2x2 luma block.
+    // P3AC4R writes RGB plus an alpha byte set to zero.
+    for (uint32_t y = 0; y < height; ++y) {
+        const uint8_t *y_row = planes[0] + static_cast<size_t>(y) * strides[0];
+        const uint8_t *u_row = planes[1] + static_cast<size_t>(y / 2) * strides[1];
+        const uint8_t *v_row = planes[2] + static_cast<size_t>(y / 2) * strides[2];
+        uint8_t *dst = destination + static_cast<size_t>(y) * destination_stride;
+        for (uint32_t x = 0; x < width; ++x) {
+            const double luma = y_row[x];
+            const double u = static_cast<double>(u_row[x / 2]) - 128.0;
+            const double v = static_cast<double>(v_row[x / 2]) - 128.0;
+            const long red = std::lround(luma + 1.140 * v);
+            const long green = std::lround(luma - 0.394 * u - 0.581 * v);
+            const long blue = std::lround(luma + 2.032 * u);
+            uint8_t *pixel = dst + static_cast<size_t>(x) * 4;
+            pixel[0] = static_cast<uint8_t>(std::clamp(red, 0L, 255L));
+            pixel[1] = static_cast<uint8_t>(std::clamp(green, 0L, 255L));
+            pixel[2] = static_cast<uint8_t>(std::clamp(blue, 0L, 255L));
+            pixel[3] = 0;
+        }
+    }
+    return 0;
+}
+
 int nsutil_image_FillRectAlpha_RGB32(uint32_t *destination_image, size_t destination_stride, uint32_t width, uint32_t height, uint32_t color, int alpha)
 {
     auto *destination = reinterpret_cast<uint8_t *>(destination_image);
