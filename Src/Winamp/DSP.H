@@ -1,3 +1,4 @@
+#include "OUT.H"
 #ifndef NULLSOFT_WINAMP_DSP_H
 #define NULLSOFT_WINAMP_DSP_H
 // DSP plugin interface
@@ -8,15 +9,15 @@ typedef struct winampDSPModule
 	HWND hwndParent;			// parent window (filled in by calling app)
 	HINSTANCE hDllInstance;	// instance handle to this DLL (filled in by calling app)
 
-	void( __cdecl *Config )( struct winampDSPModule *this_mod );  // configuration dialog (if needed)
-	int( __cdecl *Init )( struct winampDSPModule *this_mod );     // 0 on success, creates window, etc (if needed)
+	void( WINAMP_PLUGIN_CALL *Config )( struct winampDSPModule *this_mod );  // configuration dialog (if needed)
+	int( WINAMP_PLUGIN_CALL *Init )( struct winampDSPModule *this_mod );     // 0 on success, creates window, etc (if needed)
 
 	// modify waveform samples: returns number of samples to actually write
 	// (typically numsamples, but no more than twice numsamples, and no less than half numsamples)
 	// numsamples should always be at least 128. should, but I'm not sure
-	int( __cdecl *ModifySamples )( struct winampDSPModule *this_mod, short int *samples, int numsamples, int bps, int nch, int srate );
+	int( WINAMP_PLUGIN_CALL *ModifySamples )( struct winampDSPModule *this_mod, short int *samples, int numsamples, int bps, int nch, int srate );
 
-	void( __cdecl *Quit )( struct winampDSPModule *this_mod );    // called when unloading
+	void( WINAMP_PLUGIN_CALL *Quit )( struct winampDSPModule *this_mod );    // called when unloading
 
 	void *userData; // user data, optional
 } winampDSPModule;
@@ -25,25 +26,25 @@ typedef struct
 {
 	int version;       // DSP_HDRVER
 	char *description; // description of library
-	winampDSPModule *( __cdecl *getModule )( int );	// module retrieval function
-	int( __cdecl *sf )( int key ); // DSP_HDRVER == 0x21
+	winampDSPModule *( WINAMP_PLUGIN_CALL *getModule )( int );	// module retrieval function
+	int( WINAMP_PLUGIN_CALL *sf )( int key ); // DSP_HDRVER == 0x21
 } winampDSPHeader;
 
 // exported symbols
 #ifdef USE_DSP_HDR_HWND
-typedef winampDSPHeader *( __cdecl *winampDSPGetHeaderType )( HWND );
+typedef winampDSPHeader *( WINAMP_PLUGIN_CALL *winampDSPGetHeaderType )( HWND );
 #define DSP_HDRVER 0x22
 #else
 // Note: Unless using USE_DSP_HDR_HWND or a Winamp 5.5+ client then winampDSPGetHeaderType(..)
 //       will not receive a HWND parameter & with be called as winampDSPGetHeaderType(void).
 //       This is only defined with an HWND to allow for correct compiling of the client exe.
-typedef winampDSPHeader *( __cdecl *winampDSPGetHeaderType )( HWND );
+typedef winampDSPHeader *( WINAMP_PLUGIN_CALL *winampDSPGetHeaderType )( HWND );
 // header version: 0x20 == 0.20 == winamp 2.0
 #define DSP_HDRVER 0x20
 #endif
 
 // These are the return values to be used with the uninstall plugin export function:
-// __declspec(dllexport) int __cdecl winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
+// __declspec(dllexport) int WINAMP_PLUGIN_CALL winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
 // which determines if Winamp can uninstall the plugin immediately or on winamp restart.
 // If this is not exported then Winamp will assume an uninstall with reboot is the only way.
 //
@@ -71,7 +72,7 @@ typedef winampDSPHeader *( __cdecl *winampDSPGetHeaderType )( HWND );
 // #ifdef __cplusplus
 //   extern "C" {
 // #endif
-// __declspec(dllexport) winampDSPGetHeaderType * __cdecl winampDSPGetHeader2(){ return &plugin; }
+// __declspec(dllexport) winampDSPGetHeaderType * WINAMP_PLUGIN_CALL winampDSPGetHeader2(){ return &plugin; }
 // #ifdef __cplusplus
 //   }
 // #endif
