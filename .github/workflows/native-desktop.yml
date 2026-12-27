@@ -1,0 +1,81 @@
+name: Native desktop port
+
+on:
+  push:
+    branches:
+      - port/native-desktop
+    paths:
+      - 'port/native-desktop/**'
+      - 'Src/ReplayGainAnalysis/**'
+      - 'Src/nsutil/**'
+      - 'Src/Winamp/OUT.H'
+      - 'Src/Winamp/IN2.H'
+      - 'Src/Winamp/DSP.H'
+      - 'Src/Winamp/GEN.H'
+      - 'Src/replicant/foundation/**'
+      - 'Src/Wasabi/bfc/platform/**'
+      - '.github/workflows/native-desktop.yml'
+  pull_request:
+    branches:
+      - port/native-desktop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Linux build prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake ninja-build pkg-config
+
+      - name: Build and install SDL3 on Linux
+        if: runner.os == 'Linux'
+        run: |
+          git clone --depth 1 --branch release-3.4.22 https://github.com/libsdl-org/SDL.git "$RUNNER_TEMP/SDL"
+          cmake -S "$RUNNER_TEMP/SDL" -B "$RUNNER_TEMP/SDL-build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/sdl3" \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/SDL-build" --parallel 2
+          cmake --install "$RUNNER_TEMP/SDL-build"
+          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/sdl3" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sdl3/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
+
+      - name: Install macOS build prerequisites
+        if: runner.os == 'macOS'
+        run: |
+          brew update
+          brew install cmake ninja sdl3
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix sdl3)" >> "$GITHUB_ENV"
+
+      - name: Configure native Winamp core and SDL3 output
+        run: >-
+          cmake -S port/native-desktop -B build/native-desktop -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DWINAMP_BUILD_SDL3_OUTPUT=ON
+
+      - name: Build
+        run: cmake --build build/native-desktop --parallel 2
+
+      - name: Run native tests
+        run: ctest --test-dir build/native-desktop --output-on-failure
+
+      - name: Install to a staging prefix
+        run: cmake --install build/native-desktop --prefix "$RUNNER_TEMP/winamp-native-stage"
+
