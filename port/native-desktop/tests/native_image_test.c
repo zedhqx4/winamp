@@ -48,6 +48,23 @@ int main(void)
         || gray[0] != 0 || gray[1] != 64 || gray[2] != 64 || gray[3] != 128)
         return fail("constant-alpha scalar premultiplication");
 
+    uint8_t recolor[4] = {10, 20, 30, 77};
+    if (nsutil_image_Recolor_RGB32((uint32_t *)recolor, 4, 32768, 65536, 131072, 1, 1) != 0
+        || recolor[0] != 20 || recolor[1] != 20 || recolor[2] != 15 || recolor[3] != 77)
+        return fail("RGB32 channel recolor preserves alpha");
+
+    const uint8_t y_plane[4] = {128, 128, 128, 128};
+    const uint8_t u_plane[1] = {90};
+    const uint8_t v_plane[1] = {240};
+    const uint8_t *yuv_planes[3] = {y_plane, u_plane, v_plane};
+    const size_t yuv_strides[3] = {2, 1, 1};
+    uint8_t yuv_rgb[16] = {0};
+    if (nsutil_image_Convert_YUV420_RGB32((uint32_t *)yuv_rgb, 8, 2, 2, yuv_planes, yuv_strides) != 0
+        || yuv_rgb[0] != 255 || yuv_rgb[1] != 78 || yuv_rgb[2] != 51 || yuv_rgb[3] != 0
+        || memcmp(yuv_rgb, yuv_rgb + 8, 8) != 0)
+        return fail("YUV420 to RGB conversion and alpha-zero channel");
+    if (nsutil_image_Convert_YUV420_RGB32((uint32_t *)yuv_rgb, 8, 1, 2, yuv_planes, yuv_strides) == 0)
+        return fail("YUV420 rejects odd dimensions");
     uint8_t blend[4] = {0, 100, 200, 99};
     if (nsutil_image_FillRectAlpha_RGB32((uint32_t *)blend, 4, 1, 1, 0x00ff0000u, 128) != 0
         || blend[0] != 128 || blend[1] != 50 || blend[2] != 100 || blend[3] != 99)
