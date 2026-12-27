@@ -128,7 +128,8 @@ void playback_worker(SNDFILE *file, SF_INFO info)
             const int processed = input_module.dsp_dosamples(samples.data(), static_cast<int>(frames_read),
                                                              16, info.channels, info.samplerate);
             if (processed < 0 || processed > static_cast<int>(frames_read * 2)
-                || processed > static_cast<int>(samples.size() / static_cast<size_t>(info.channels))) {
+                || processed > static_cast<int>(samples.size() / static_cast<size_t>(info.channels))
+                || processed * frame_bytes > kMaximumOutputBytes) {
                 eof = true;
                 if (input_module.outMod)
                     input_module.outMod->Write(nullptr, 0);
