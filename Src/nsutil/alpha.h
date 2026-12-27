@@ -1,15 +1,27 @@
 #pragma once
-#include <bfc/platform/types.h>
+
+#include <stddef.h>
+#include <stdint.h>
 #include <bfc/platform/export.h>
+
+#if defined(__APPLE__) || defined(__linux__)
+#include <foundation/types.h>
+#else
+#include <bfc/platform/types.h>
+#endif
+
+#if defined(_WIN32)
+#  if defined(NSUTIL_EXPORTS)
+#    define NSUTIL_EXPORT __declspec(dllexport)
+#  else
+#    define NSUTIL_EXPORT __declspec(dllimport)
+#  endif
+#else
+#  define NSUTIL_EXPORT DLLEXPORT
+#endif
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#ifdef NSUTIL_EXPORTS
-#define NSUTIL_EXPORT __declspec(dllexport)
-#else
-#define NSUTIL_EXPORT __declspec(dllimport)
 #endif
 
 NSUTIL_EXPORT int nsutil_alpha_Premultiply_RGB32(void *image, size_t image_stride, int width, int height);
