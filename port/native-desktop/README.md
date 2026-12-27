@@ -5,8 +5,9 @@ This directory is the native Linux/macOS build entry point for the port. It does
 ## What this build currently contains
 
 - The original `Src/ReplayGainAnalysis/gain_analysis.c` implementation and public C API.
+- The original `nsutil` PCM conversion API, backed natively without Intel IPP or x86 intrinsics. Packed 24-bit PCM is decoded with explicit 32-bit sign extension, avoiding the Windows `long` versus LP64 `long` mismatch.
 - A portable implementation of the `nsutil` single-precision/double-precision IIR primitives used by ReplayGain, plus the RMS primitive used by the original analyzer.
-- A native test executable covering F32 IIR impulse response and reset, F64 identity response and reset, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates.
+- A native test executable covering 8/16/24/32-bit PCM conversion and round-trip checks, signed/unsigned 8-bit expansion, gain saturation, F32 IIR impulse response and reset, F64 identity response and reset, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates.
 
 The portable IIR backend follows the original IPP tap layout: numerator taps B0..Bn followed by denominator taps A0..An. The IPP-dependent Windows implementation remains in `Src/nsutil/iir.cpp` for the existing Windows build.
 
@@ -26,7 +27,7 @@ Install to a user prefix:
 cmake --install build/native-desktop --prefix "$HOME/.local"
 ```
 
-Requirements: CMake 3.21+, Ninja, and a C/C++ compiler. This component has no Qt, FFmpeg, Intel IPP, or platform GUI dependency.
+Requirements: CMake 3.21+, Ninja, and a C/C++ compiler. This component has no Qt, FFmpeg, Intel IPP, x86 intrinsics, or platform GUI dependency.
 
 ## Scope boundary
 
