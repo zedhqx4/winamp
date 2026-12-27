@@ -70,9 +70,8 @@ void apply_volume_and_pan(float *samples, size_t frames)
     const float right_gain = g_pan < 0 ? (128.0f + static_cast<float>(g_pan)) / 128.0f : 1.0f;
 
     if (g_channels == 1) {
-        const float gain = volume * (g_pan < 0 ? right_gain : left_gain);
         for (size_t i = 0; i < frames; ++i)
-            samples[i] *= gain;
+            samples[i] *= volume;
         return;
     }
 
@@ -161,7 +160,11 @@ int WINAMP_PLUGIN_CALL output_write(char *buffer, int length)
 
     const size_t frame_count = static_cast<size_t>(length / g_frame_bytes);
     const size_t sample_count = frame_count * static_cast<size_t>(g_channels);
-    g_float_buffer.resize(sample_count);
+    try {
+        g_float_buffer.resize(sample_count);
+    } catch (...) {
+        return 1;
+    }
     if (nsutil_pcm_IntToFloat_Interleaved(g_float_buffer.data(), buffer, g_bits_per_sample, sample_count) != 0)
         return -1;
 
