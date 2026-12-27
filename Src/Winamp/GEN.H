@@ -2,14 +2,14 @@
 #define NULLSOFT_WINAMP_GEN_H
 // General Purpose plugin interface
 
-#include <windows.h>
+#include "OUT.H"
 
 typedef struct {
 	int version;
 	char* description;
-	int(__cdecl* init)();
-	void(__cdecl* config)();
-	void(__cdecl* quit)();
+	int(WINAMP_PLUGIN_CALL* init)();
+	void(WINAMP_PLUGIN_CALL* config)();
+	void(WINAMP_PLUGIN_CALL* quit)();
 	HWND hwndParent;
 	HINSTANCE hDllInstance;
 } winampGeneralPurposePlugin;
@@ -32,13 +32,13 @@ typedef struct {
 #ifdef __cplusplus
 extern "C" {
 #endif
-	typedef winampGeneralPurposePlugin* (__cdecl* winampGeneralPurposePluginGetter)();
+	typedef winampGeneralPurposePlugin* (WINAMP_PLUGIN_CALL* winampGeneralPurposePluginGetter)();
 #ifdef __cplusplus
 }
 #endif
 
 // These are the return values to be used with the uninstall plugin export function:
-// __declspec(dllexport) int __cdecl winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
+// __declspec(dllexport) int WINAMP_PLUGIN_CALL winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
 // which determines if Winamp can uninstall the plugin immediately or on winamp restart.
 // If this is not exported then Winamp will assume an uninstall with reboot is the only way.
 //
@@ -56,7 +56,7 @@ extern "C" {
 //
 // // use this as a control on saving settings as quit(..) will be called afterwards
 // int no_uninstall = 1;
-// __declspec(dllexport) int __cdecl winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param){
+// __declspec(dllexport) int WINAMP_PLUGIN_CALL winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param){
 //   // prompt to remove our settings with default as no (just incase)
 //   if(MessageBox(hwndDlg,"Do you also want to remove the saved settings for this plugin?",
 //                 plugin.description,MB_YESNO|MB_DEFBUTTON2) == IDYES)
@@ -77,7 +77,7 @@ extern "C" {
 // #ifdef __cplusplus
 //   extern "C" {
 // #endif
-// __declspec(dllexport) winampGeneralPurposePlugin * __cdecl winampGetGeneralPurposePlugin(){ return &plugin; }
+// __declspec(dllexport) winampGeneralPurposePlugin * WINAMP_PLUGIN_CALL winampGetGeneralPurposePlugin(){ return &plugin; }
 // #ifdef __cplusplus
 //   }
 // #endif
