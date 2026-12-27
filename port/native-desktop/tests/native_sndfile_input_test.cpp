@@ -134,6 +134,27 @@ int main(int argc, char **argv)
         unlink(wave_path.c_str());
         return fail("Native WAV playback could not start");
     }
+    if (input->GetLength() != 100) {
+        input->Stop(); input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("Input duration callback after Play");
+    }
+    input->Pause();
+    if (!input->IsPaused()) {
+        input->Stop(); input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("Input pause state");
+    }
+    input->SetOutputTime(50);
+    input->UnPause();
+    if (input->IsPaused()) {
+        input->Stop(); input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("Input resume state");
+    }
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (g_eof_count.load() == 0 && std::chrono::steady_clock::now() < deadline)
@@ -149,6 +170,8 @@ int main(int argc, char **argv)
 
     if (!reached_eof)
         return fail("Input plugin did not report EOF after output drained");
+    if (input->GetOutputTime() < 50 || input->GetOutputTime() > 1000)
+        return fail("Input seek and output clock callbacks");
     std::puts("Native libsndfile -> Winamp Out_Module -> SDL3 playback test passed.");
     return 0;
 }
