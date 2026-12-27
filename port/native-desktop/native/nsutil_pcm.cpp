@@ -64,8 +64,9 @@ int nsutil_pcm_FloatToInt_Interleaved_Gain(void *pcm, const float *input, int bp
     switch (bps) {
     case 8:
         for (size_t i = 0; i < num_samples; ++i) {
-            const double scaled = static_cast<double>(input[i]) * volume * 128.0 + 128.0;
-            destination[i] = clip_truncate<uint8_t>(scaled, 0.0, 255.0);
+            const double scaled = static_cast<double>(input[i]) * volume * 128.0;
+            const int centered = clip_truncate<int>(scaled, -128.0, 127.0);
+            destination[i] = static_cast<uint8_t>(centered + 128);
         }
         return 0;
     case 16:
