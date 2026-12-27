@@ -1,5 +1,4 @@
 #pragma once
-#pragma once
 #include <stddef.h>
 #include <stdint.h>
 #include <bfc/platform/export.h>
@@ -18,7 +17,7 @@ extern "C" {
 #  define NSUTIL_EXPORT DLLEXPORT
 #endif
 
-	// Float conversion helpers expect normalized samples in the range -1.0 to 1.0.
+// Float conversion helpers expect normalized samples in the range -1.0 to 1.0.
 NSUTIL_EXPORT int nsutil_pcm_FloatToInt_Interleaved_Gain(void *pcm, const float *input, int bps, size_t num_samples, float gain);
 NSUTIL_EXPORT int nsutil_pcm_FloatToInt_Interleaved(void *pcm, const float *input, int bps, size_t num_samples);
 NSUTIL_EXPORT int nsutil_pcm_IntToFloat_Interleaved(float *output, const void *pcm, int bps, size_t num_samples);
