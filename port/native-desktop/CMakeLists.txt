@@ -117,6 +117,8 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
+    "${WINAMP_SOURCE_ROOT}/Src/Winamp/DSP.H"
+    "${WINAMP_SOURCE_ROOT}/Src/Winamp/GEN.H"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 install(FILES "${CMAKE_CURRENT_LIST_DIR}/platform/native_module.h"
