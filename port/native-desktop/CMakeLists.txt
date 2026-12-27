@@ -21,24 +21,39 @@ get_filename_component(WINAMP_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSO
 
 # This is the original Winamp ReplayGainAnalysis C implementation.
 # Intel IPP is replaced only for the IIR and RMS primitives it consumes.
-add_library(winamp_replaygain SHARED
-    "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.c"
+add_library(winamp_native_core SHARED
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_pcm.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_window.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_iir.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_image.cpp"
+)
+target_include_directories(winamp_native_core
+    PUBLIC
+        "${CMAKE_CURRENT_LIST_DIR}/platform"
+        "${WINAMP_SOURCE_ROOT}/Src/nsutil"
+        "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
+)
+target_compile_definitions(winamp_native_core PRIVATE NSUTIL_EXPORTS)
+if(NOT APPLE)
+    target_link_libraries(winamp_native_core PRIVATE m)
+endif()
+set_target_properties(winamp_native_core PROPERTIES
+    OUTPUT_NAME winamp_native_core
+    VERSION 1.0.0
+    SOVERSION 1
 )
 
+# Keep the original ReplayGain algorithm as a separate library; only its
+# platform primitives are provided by winamp_native_core.
+add_library(winamp_replaygain SHARED
+    "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.c"
+)
 target_include_directories(winamp_replaygain
     PUBLIC
         "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis"
         "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
-    PRIVATE
-        "${WINAMP_SOURCE_ROOT}/Src/nsutil"
 )
-target_compile_definitions(winamp_replaygain PRIVATE NSUTIL_EXPORTS)
-if(NOT APPLE)
-    target_link_libraries(winamp_replaygain PRIVATE m)
-endif()
+target_link_libraries(winamp_replaygain PRIVATE winamp_native_core)
 set_target_properties(winamp_replaygain PROPERTIES
     OUTPUT_NAME ReplayGainAnalysis
     VERSION 1.0.0
@@ -68,8 +83,18 @@ if(BUILD_TESTING)
     target_include_directories(winamp_native_core_tests PRIVATE
         "${WINAMP_SOURCE_ROOT}/Src/nsutil"
     )
-    target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain m)
+    target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain)
     add_test(NAME native_audio_primitives COMMAND winamp_native_core_tests)
+
+    add_executable(winamp_native_image_tests
+        tests/native_image_test.c
+    )
+    target_include_directories(winamp_native_image_tests PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/platform"
+        "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
+    )
+    target_link_libraries(winamp_native_image_tests PRIVATE winamp_native_core)
+    add_test(NAME native_image_alpha COMMAND winamp_native_image_tests)
 
     # A native fixture exercises the original Winamp Out_Module ABI across a
     # real dlopen/dlsym boundary on Linux and macOS.
@@ -118,7 +143,7 @@ if(BUILD_TESTING)
     )
 endif()
 
-install(TARGETS winamp_replaygain winamp_native_module
+install(TARGETS winamp_native_core winamp_replaygain winamp_native_module
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -134,9 +159,12 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/GEN.H"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
-install(FILES "${CMAKE_CURRENT_LIST_DIR}/platform/native_module.h"
+install(FILES
+    "${CMAKE_CURRENT_LIST_DIR}/platform/native_module.h"
+    "${CMAKE_CURRENT_LIST_DIR}/platform/native_image.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
+
 install(FILES "${WINAMP_SOURCE_ROOT}/Src/Wasabi/bfc/platform/export.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/bfc/platform"
 )
