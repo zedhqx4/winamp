@@ -42,6 +42,13 @@ set_target_properties(winamp_replaygain PROPERTIES
     SOVERSION 1
 )
 
+add_library(winamp_native_module STATIC
+    platform/native_module.cpp
+)
+target_include_directories(winamp_native_module PUBLIC
+    "${CMAKE_CURRENT_LIST_DIR}/platform"
+)
+target_link_libraries(winamp_native_module PUBLIC ${CMAKE_DL_LIBS})
 if(BUILD_TESTING)
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
@@ -51,6 +58,30 @@ if(BUILD_TESTING)
     )
     target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain m)
     add_test(NAME native_audio_primitives COMMAND winamp_native_core_tests)
+
+    # A native fixture exercises the original Winamp Out_Module ABI across a
+    # real dlopen/dlsym boundary on Linux and macOS.
+    add_library(winamp_native_test_output MODULE
+        tests/native_output_fixture.cpp
+    )
+    target_include_directories(winamp_native_test_output PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    set_target_properties(winamp_native_test_output PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "winamp_native_test_output"
+    )
+
+    add_executable(winamp_native_plugin_loader_test
+        tests/native_plugin_loader_test.cpp
+    )
+    target_include_directories(winamp_native_plugin_loader_test PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    target_link_libraries(winamp_native_plugin_loader_test PRIVATE winamp_native_module)
+    add_test(NAME native_output_plugin_abi
+        COMMAND winamp_native_plugin_loader_test $<TARGET_FILE:winamp_native_test_output>
+    )
 endif()
 
 install(TARGETS winamp_replaygain
