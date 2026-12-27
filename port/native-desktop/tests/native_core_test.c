@@ -40,7 +40,7 @@ static int test_real_fft_perm_layout(void)
     const double pi = 3.14159265358979323846;
     float cosine[8];
     for (int i = 0; i < 8; ++i)
-        cosine[i] = static_cast<float>(cos(2.0 * pi * 2.0 * i / 8.0));
+        cosine[i] = (float)cos(2.0 * pi * 2.0 * i / 8.0);
     if (nsutil_fft_Forward_F32R_IP(fft, cosine) != 0
         || fabsf(cosine[4] - 4.0f) > 1.0e-4f
         || fabsf(cosine[5]) > 1.0e-4f)
@@ -48,7 +48,7 @@ static int test_real_fft_perm_layout(void)
 
     float sine[8];
     for (int i = 0; i < 8; ++i)
-        sine[i] = static_cast<float>(sin(2.0 * pi * i / 8.0));
+        sine[i] = (float)sin(2.0 * pi * i / 8.0);
     if (nsutil_fft_Forward_F32R_IP(fft, sine) != 0
         || fabsf(sine[2]) > 1.0e-4f
         || fabsf(sine[3] + 4.0f) > 1.0e-4f)
