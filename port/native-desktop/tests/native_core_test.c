@@ -146,6 +146,24 @@ static int test_iir_filter_f64(void)
     return 0;
 }
 
+static int test_replaygain_invalid_contexts(void)
+{
+    float sample = 0.0f;
+    if (WAInitGainAnalysis(NULL, 44100) != INIT_GAIN_ANALYSIS_ERROR)
+        return fail("ReplayGain rejects null initialization context");
+    if (WAResetSampleFrequency(NULL, 44100) != INIT_GAIN_ANALYSIS_ERROR)
+        return fail("ReplayGain rejects null reset context");
+    if (WAAnalyzeSamples(NULL, &sample, NULL, 1, 1) != GAIN_ANALYSIS_ERROR)
+        return fail("ReplayGain rejects null analysis context");
+    if (WAGetTitleGain(NULL) != GAIN_NOT_ENOUGH_SAMPLES
+        || WAGetAlbumGain(NULL) != GAIN_NOT_ENOUGH_SAMPLES)
+        return fail("ReplayGain null gain query sentinel");
+    if (WAAnalyzeSamples(NULL, NULL, NULL, 0, 0) != GAIN_ANALYSIS_ERROR)
+        return fail("ReplayGain rejects null context even for empty block");
+    WAFreeRGContext(NULL);
+    return 0;
+}
+
 static int test_replaygain(void)
 {
     enum { SAMPLE_RATE = 44100, SAMPLE_COUNT = 44100, CHUNK_SIZE = 4096 };
@@ -202,6 +220,8 @@ int main(void)
     if (test_iir_filter() != 0)
         return 1;
     if (test_iir_filter_f64() != 0)
+        return 1;
+    if (test_replaygain_invalid_contexts() != 0)
         return 1;
     if (test_replaygain() != 0)
         return 1;
