@@ -54,6 +54,11 @@ target_include_directories(winamp_replaygain
         "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
 )
 target_link_libraries(winamp_replaygain PRIVATE winamp_native_core)
+if(APPLE)
+    set_target_properties(winamp_replaygain PROPERTIES INSTALL_RPATH "@loader_path")
+else()
+    set_target_properties(winamp_replaygain PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
 set_target_properties(winamp_replaygain PROPERTIES
     OUTPUT_NAME ReplayGainAnalysis
     VERSION 1.0.0
@@ -83,7 +88,8 @@ if(BUILD_TESTING)
     target_include_directories(winamp_native_core_tests PRIVATE
         "${WINAMP_SOURCE_ROOT}/Src/nsutil"
     )
-    target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain)
+    target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain winamp_native_core)
+    set_target_properties(winamp_native_core_tests PROPERTIES LINKER_LANGUAGE CXX)
     add_test(NAME native_audio_primitives COMMAND winamp_native_core_tests)
 
     add_executable(winamp_native_image_tests
@@ -94,6 +100,7 @@ if(BUILD_TESTING)
         "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
     )
     target_link_libraries(winamp_native_image_tests PRIVATE winamp_native_core)
+    set_target_properties(winamp_native_image_tests PROPERTIES LINKER_LANGUAGE CXX)
     add_test(NAME native_image_alpha COMMAND winamp_native_image_tests)
 
     # A native fixture exercises the original Winamp Out_Module ABI across a
