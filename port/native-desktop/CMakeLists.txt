@@ -90,7 +90,9 @@ if(BUILD_TESTING)
         "${WINAMP_SOURCE_ROOT}/Src/replicant"
         "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
     )
-    target_compile_definitions(winamp_native_types_smoke PRIVATE LINUX)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_compile_definitions(winamp_native_types_smoke PRIVATE LINUX)
+    endif()
     add_test(NAME native_foundation_types COMMAND winamp_native_types_smoke)
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
