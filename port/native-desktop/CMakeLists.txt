@@ -19,8 +19,8 @@ include(CTest)
 
 get_filename_component(WINAMP_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
-# This is the original Winamp ReplayGainAnalysis C implementation.
-# Intel IPP is replaced only for the IIR and RMS primitives it consumes.
+# Native implementations of the original nsutil audio, FFT, window and image APIs.
+# ReplayGainAnalysis itself remains a separate library using these primitives.
 add_library(winamp_native_core SHARED
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_pcm.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_fft.cpp"
@@ -221,6 +221,7 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/image.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/alpha.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/window.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/stats.h"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/DSP.H"
@@ -233,6 +234,26 @@ install(FILES
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/replicant/foundation/types.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/foundation"
+)
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/replicant/foundation/linux-amd64/types.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/foundation/linux-amd64"
+)
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/replicant/foundation/linux-arm64/types.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/foundation/linux-arm64"
+)
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/replicant/foundation/osx-amd64/types.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/foundation/osx-amd64"
+)
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/replicant/foundation/osx-x86/types.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/foundation/osx-x86"
+)
 install(FILES "${WINAMP_SOURCE_ROOT}/Src/Wasabi/bfc/platform/export.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/bfc/platform"
 )
