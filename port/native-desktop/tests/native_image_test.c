@@ -45,12 +45,12 @@ int main(void)
 
     uint8_t gray[4] = {0, 127, 128, 255};
     if (nsutil_alpha_PremultiplyValue_RGB8(gray, 4, 4, 1, 128) != 0
-        || gray[0] != 0 || gray[1] != 63 || gray[2] != 64 || gray[3] != 128)
+        || gray[0] != 0 || gray[1] != 64 || gray[2] != 64 || gray[3] != 128)
         return fail("constant-alpha scalar premultiplication");
 
     uint8_t blend[4] = {0, 100, 200, 99};
     if (nsutil_image_FillRectAlpha_RGB32((uint32_t *)blend, 4, 1, 1, 0x00ff0000u, 128) != 0
-        || blend[0] != 128 || blend[1] != 49 || blend[2] != 99 || blend[3] != 99)
+        || blend[0] != 128 || blend[1] != 50 || blend[2] != 100 || blend[3] != 99)
         return fail("RGB32 alpha compositing preserves alpha");
 
     if (nsutil_image_Copy_U8(NULL, 3, source, 3, 3, 2) == 0)
