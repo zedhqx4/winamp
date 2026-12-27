@@ -190,6 +190,20 @@ if(BUILD_TESTING)
     add_test(NAME native_input_plugin_abi
         COMMAND winamp_native_input_loader_test $<TARGET_FILE:winamp_native_test_input>
     )
+
+    if(TARGET out_sdl3)
+        add_executable(winamp_native_sdl3_output_probe
+            tests/native_sdl3_output_probe.cpp
+        )
+        target_include_directories(winamp_native_sdl3_output_probe PRIVATE
+            "${CMAKE_CURRENT_LIST_DIR}/platform"
+            "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+        )
+        target_link_libraries(winamp_native_sdl3_output_probe PRIVATE winamp_native_module)
+        add_test(NAME native_sdl3_output_descriptor
+            COMMAND winamp_native_sdl3_output_probe $<TARGET_FILE:out_sdl3>
+        )
+    endif()
 endif()
 
 install(TARGETS winamp_native_core winamp_replaygain winamp_native_module
