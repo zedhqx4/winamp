@@ -50,7 +50,7 @@ if(BUILD_TESTING)
         "${WINAMP_SOURCE_ROOT}/Src/nsutil"
     )
     target_link_libraries(winamp_native_core_tests PRIVATE winamp_replaygain m)
-    add_test(NAME native_replaygain_iir COMMAND winamp_native_core_tests)
+    add_test(NAME native_audio_primitives COMMAND winamp_native_core_tests)
 endif()
 
 install(TARGETS winamp_replaygain
@@ -58,6 +58,12 @@ install(TARGETS winamp_replaygain
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
 )
-install(FILES "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.h"
+install(FILES
+    "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/iir.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
+)
+install(FILES "${WINAMP_SOURCE_ROOT}/Src/Wasabi/bfc/platform/export.h"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp/bfc/platform"
 )
