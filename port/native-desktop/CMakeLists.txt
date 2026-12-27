@@ -50,6 +50,13 @@ target_include_directories(winamp_native_module PUBLIC
 )
 target_link_libraries(winamp_native_module PUBLIC ${CMAKE_DL_LIBS})
 if(BUILD_TESTING)
+    add_executable(winamp_native_plugin_headers_smoke
+        tests/plugin_headers_smoke.c
+    )
+    target_include_directories(winamp_native_plugin_headers_smoke PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    add_test(NAME native_plugin_header_abi COMMAND winamp_native_plugin_headers_smoke)
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
     )
