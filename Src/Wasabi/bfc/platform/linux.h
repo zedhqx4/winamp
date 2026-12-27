@@ -1,6 +1,8 @@
 #ifndef __LINUX_H_WASABI
 #define __LINUX_H_WASABI
 
+#include <stdint.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <ctype.h>
@@ -80,7 +82,7 @@ typedef void * HWND;
 // to merge it with the rest of the code
 typedef struct { int left, top, right, bottom; } RECT;
 
-typedef unsigned long COLORREF;
+typedef uint32_t COLORREF;
 typedef struct {
   char rgbBlue;
   char rgbGreen;
@@ -140,10 +142,10 @@ typedef Pixmap HICON;
 
 #endif // wnd
 
-typedef int LRESULT;
-typedef int LPARAM;
-typedef int WPARAM;
-typedef int RPARAM;
+typedef intptr_t LRESULT;
+typedef intptr_t LPARAM;
+typedef uintptr_t WPARAM;
+typedef intptr_t RPARAM;
 typedef unsigned int TCHAR;
 typedef long long __int64;
 typedef long long LARGE_INTEGER;
@@ -165,16 +167,16 @@ typedef unsigned long long ULARGE_INTEGER;
 #define APIENTRY
 #define __declspec(a)
 typedef char * LPSTR;
-typedef unsigned long DWORD;
+typedef uint32_t DWORD;
 typedef short int WORD;
 #ifndef XMD_H
 typedef unsigned char BYTE;
 #endif
 typedef void* LPVOID;
 typedef struct {
-  long cx, cy;
+  int32_t cx, cy;
 } SIZE;
-typedef long LONG;
+typedef int32_t LONG;
 #define VOID void
 
 #ifdef WASABI_COMPILE_WND
