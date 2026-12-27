@@ -65,6 +65,36 @@ set_target_properties(winamp_replaygain PROPERTIES
     SOVERSION 1
 )
 
+option(WINAMP_BUILD_SDL3_OUTPUT "Build the native SDL3 Winamp output plugin when SDL3 is available" ON)
+if(WINAMP_BUILD_SDL3_OUTPUT)
+    find_package(SDL3 3.2 CONFIG QUIET)
+    if(SDL3_FOUND)
+        add_library(out_sdl3 MODULE
+            plugins/out_sdl3.cpp
+        )
+        target_include_directories(out_sdl3 PRIVATE
+            "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+            "${WINAMP_SOURCE_ROOT}/Src/nsutil"
+            "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
+        )
+        target_link_libraries(out_sdl3 PRIVATE SDL3::SDL3 winamp_native_core)
+        set_target_properties(out_sdl3 PROPERTIES
+            PREFIX ""
+            OUTPUT_NAME "out_sdl3"
+        )
+        if(APPLE)
+            set_target_properties(out_sdl3 PROPERTIES INSTALL_RPATH "@loader_path/../..")
+        else()
+            set_target_properties(out_sdl3 PROPERTIES INSTALL_RPATH "$ORIGIN/../..")
+        endif()
+        install(TARGETS out_sdl3
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/winamp/plugins"
+            RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/winamp/plugins"
+        )
+    else()
+        message(STATUS "SDL3 >= 3.2 not found; skipping the native SDL3 output plugin")
+    endif()
+endif()
 add_library(winamp_native_module STATIC
     platform/native_module.cpp
 )
