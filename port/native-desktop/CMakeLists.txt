@@ -88,7 +88,9 @@ if(BUILD_TESTING)
     )
     target_include_directories(winamp_native_types_smoke PRIVATE
         "${WINAMP_SOURCE_ROOT}/Src/replicant"
+        "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
     )
+    target_compile_definitions(winamp_native_types_smoke PRIVATE LINUX)
     add_test(NAME native_foundation_types COMMAND winamp_native_types_smoke)
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
