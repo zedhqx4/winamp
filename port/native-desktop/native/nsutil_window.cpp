@@ -10,7 +10,11 @@ constexpr double kPi = 3.141592653589793238462643383279502884;
 
 double bessel_i0(double value)
 {
-    return std::cyl_bessel_i(0.0, value);
+    try {
+        return std::cyl_bessel_i(0.0, value);
+    } catch (...) {
+        return std::numeric_limits<double>::infinity();
+    }
 }
 
 int validate_window(float *samples, size_t count, size_t minimum_count)
