@@ -127,7 +127,8 @@ void playback_worker(SNDFILE *file, SF_INFO info)
         if (dsp_active) {
             const int processed = input_module.dsp_dosamples(samples.data(), static_cast<int>(frames_read),
                                                              16, info.channels, info.samplerate);
-            if (processed < 0 || processed > static_cast<int>(samples.size() / static_cast<size_t>(info.channels))) {
+            if (processed < 0 || processed > static_cast<int>(frames_read * 2)
+                || processed > static_cast<int>(samples.size() / static_cast<size_t>(info.channels))) {
                 eof = true;
                 if (input_module.outMod)
                     input_module.outMod->Write(nullptr, 0);
@@ -192,6 +193,8 @@ void WINAMP_PLUGIN_CALL input_quit()
         g_worker.join();
     if (input_module.outMod)
         input_module.outMod->Close();
+    if (input_module.SAVSADeInit)
+        input_module.SAVSADeInit();
     {
         std::lock_guard<std::mutex> lock(g_state_mutex);
         close_source_locked();
