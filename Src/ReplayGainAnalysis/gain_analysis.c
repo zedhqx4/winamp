@@ -197,8 +197,15 @@ static yule_coefficients ABYule[] =
   1, -5.2472731834817, 10.608215851922, -8.7412766581041, -1.3390607137168, 8.0797288209661, -5.4617991895085, 0.54318070652536, 0.8745096922428, -0.34656083539754, 0.03034796843589 }
 };
 
-typedef __declspec(align(32)) const float butter_coefficients[2*(BUTTER_ORDER + 1)];
-static butter_coefficients ABButter[] =
+#if defined(_MSC_VER)
+#define REPLAYGAIN_ALIGN32 __declspec(align(32))
+#elif defined(__GNUC__)
+#define REPLAYGAIN_ALIGN32 __attribute__((aligned(32)))
+#else
+#define REPLAYGAIN_ALIGN32
+#endif
+typedef const float butter_coefficients[2*(BUTTER_ORDER + 1)];
+static REPLAYGAIN_ALIGN32 butter_coefficients ABButter[] =
 {
 { 0.98621192462708, -1.9724238492542, 0.98621192462708, 1, -1.9722337291953, 0.97261396931306 },
 { 0.98500175787242, -1.9700035157448, 0.98500175787242, 1, -1.9697785558262, 0.9702284756635 },
@@ -234,13 +241,13 @@ static butter_coefficients ABButter[] =
 // If your compiler complains that "'operation on 'output' may be undefined", you can
 // either ignore the warnings or uncomment the three "y" lines (and comment out the indicated line)
 
-static void YULE_FILTER(nsutil_iir_t *iir, const Float_t* input, Float_t* output, size_t nSamples)
+static void YULE_FILTER(nsutil_iir_t iir, const Float_t* input, Float_t* output, size_t nSamples)
 {
 
 	nsutil_iir_Filter_F32(iir, input, output, (int)nSamples);
 }
 
-static void BUTTER_FILTER(nsutil_iir_t *iir, Float_t* samples, size_t nSamples)
+static void BUTTER_FILTER(nsutil_iir_t iir, Float_t* samples, size_t nSamples)
 {
 	nsutil_iir_Filter_F32_IP(iir, samples, (int)nSamples);
 }
