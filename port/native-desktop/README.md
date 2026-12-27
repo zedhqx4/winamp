@@ -7,9 +7,9 @@ This directory is the native Linux/macOS build entry point for the port. It does
 - The original `Src/ReplayGainAnalysis/gain_analysis.c` implementation and public C API.
 - The original `nsutil` PCM conversion API, backed natively without Intel IPP or x86 intrinsics. Packed 24-bit PCM is decoded with explicit 32-bit sign extension, avoiding the Windows `long` versus LP64 `long` mismatch.
 - A portable implementation of the `nsutil` single-precision/double-precision IIR primitives used by ReplayGain, plus the RMS primitive used by the original analyzer.
-- The original Winamp `Out_Module` descriptor in `Src/Winamp/OUT.H`, with platform-neutral opaque window/instance handles and a native calling-convention macro.
-- A POSIX module loader using `dlopen`/`dlsym`/`dlclose`, plus a compiled fixture test that loads a native output module and exercises the original callbacks.
-- A native test executable covering 8/16/24/32-bit PCM conversion and round-trip checks, signed/unsigned 8-bit expansion, gain saturation, F32 IIR impulse response and reset, F64 identity response and reset, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates. A separate dynamic-module test validates the `Out_Module` version, function table, open/write/pause/flush/close lifecycle, and symbol lookup.
+- The original Winamp `Out_Module` and `In_Module` descriptors in `Src/Winamp/OUT.H` and `Src/Winamp/IN2.H`, with platform-neutral opaque window/instance handles, native calling-convention macros, and the case-sensitive include fixed.
+- A POSIX module loader using `dlopen`/`dlsym`/`dlclose`, plus compiled fixture tests that load native input and output modules and exercise the original callback contracts.
+- A native test executable covering 8/16/24/32-bit PCM conversion and round-trip checks, signed/unsigned 8-bit expansion, gain saturation, F32 IIR impulse response and reset, F64 identity response and reset, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates. Dynamic-module tests validate both descriptors, their versions and function tables, input recognition/play/pause/seek/metadata/stop, output open/write/pause/flush/close, and symbol lookup.
 
 The portable IIR backend follows the original IPP tap layout: numerator taps B0..Bn followed by denominator taps A0..An. The IPP-dependent Windows implementation remains in `Src/nsutil/iir.cpp` for the existing Windows build.
 
@@ -35,6 +35,6 @@ Requirements: CMake 3.21+, Ninja, and a C/C++ compiler. This component has no Qt
 
 ## Scope boundary
 
-The `Out_Module` test is an ABI bridge for newly compiled native modules; it does not make existing Windows `.dll` plugins loadable on Linux/macOS. The current loader supports `.so` and `.dylib` modules only. Original Windows output plugins still need their platform-specific audio backends replaced or wrapped.
+The input/output ABI tests are bridges for newly compiled native modules; they do not make existing Windows `.dll` plugins loadable on Linux/macOS. The current loader supports `.so` and `.dylib` modules only. Original Windows input/output plugins still need their platform-specific dependencies replaced or wrapped.
 
 This is a real original Winamp module moved onto a native build path, not a finished player. The Winamp application entry point still has extensive Win32 windowing, COM, DirectX, WinMM, registry, and resource dependencies. Those are not hidden behind Wine or replaced by the Linamp prototype. The Wasabi/Maki skin runtime and the player host still need to be integrated into the native application architecture.
