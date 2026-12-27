@@ -279,6 +279,7 @@ install(FILES
 install(FILES
     "${CMAKE_CURRENT_LIST_DIR}/platform/native_module.h"
     "${CMAKE_CURRENT_LIST_DIR}/platform/native_image.h"
+    "${CMAKE_CURRENT_LIST_DIR}/platform/native_plugin_host.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 
