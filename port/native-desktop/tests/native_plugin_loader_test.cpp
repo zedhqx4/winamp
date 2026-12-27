@@ -22,14 +22,14 @@ int main(int argc, char **argv)
     char error[512] = {};
     winamp_native_module *native_module = nullptr;
     if (winamp_native_module_open("/path/that/does/not/exist/winamp-test.so", &native_module, error, sizeof(error)) == 0
-        || native_module != nullptr || error[0] == '\\0')
+        || native_module != nullptr || error[0] == '\0')
         return fail("Native module loader must report a missing library");
 
     if (winamp_native_module_open(argv[1], &native_module, error, sizeof(error)) != 0)
         return fail(error);
 
     if (winamp_native_module_symbol(native_module, "winampMissingTestSymbol", error, sizeof(error)) != nullptr
-        || error[0] == '\\0') {
+        || error[0] == '\0') {
         winamp_native_module_close(native_module);
         return fail("Native module loader must report a missing symbol");
     }
