@@ -165,12 +165,15 @@ int nsutil_fft_Forward_F32R_IP(nsutil_fft_t fft, float *signal)
 	return 0;
 }
 
-int nsutil_fft_Destroy_F32R(nsutil_fft_t fft)
+int nsutil_fft_Destroy_F32R(nsutil_fft_t *fft)
 {
-	nsutil_fft_struct_F32R *ippi_fft = (nsutil_fft_struct_F32R *)fft;
+	if (!fft || !*fft)
+		return 0;
+	nsutil_fft_struct_F32R *ippi_fft = (nsutil_fft_struct_F32R *)*fft;
 	ippsFFTFree_R_32f(ippi_fft->fft_spec);
 	_aligned_free(ippi_fft->work_buffer);
 	free(ippi_fft);
+	*fft = 0;
 	return 0;
 }
 
