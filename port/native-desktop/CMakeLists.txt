@@ -36,7 +36,9 @@ target_include_directories(winamp_replaygain
         "${WINAMP_SOURCE_ROOT}/Src/nsutil"
 )
 target_compile_definitions(winamp_replaygain PRIVATE NSUTIL_EXPORTS)
-target_link_libraries(winamp_replaygain PRIVATE m)
+if(NOT APPLE)
+    target_link_libraries(winamp_replaygain PRIVATE m)
+endif()
 set_target_properties(winamp_replaygain PROPERTIES
     OUTPUT_NAME ReplayGainAnalysis
     VERSION 1.0.0
@@ -49,7 +51,9 @@ add_library(winamp_native_module STATIC
 target_include_directories(winamp_native_module PUBLIC
     "${CMAKE_CURRENT_LIST_DIR}/platform"
 )
-target_link_libraries(winamp_native_module PUBLIC ${CMAKE_DL_LIBS})
+if(CMAKE_DL_LIBS)
+    target_link_libraries(winamp_native_module PUBLIC ${CMAKE_DL_LIBS})
+endif()
 if(BUILD_TESTING)
     add_executable(winamp_native_plugin_headers_smoke
         tests/plugin_headers_smoke.c
