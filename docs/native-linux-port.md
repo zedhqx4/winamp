@@ -1,97 +1,118 @@
-# Native Linux port of the original Winamp
+# Native desktop port: Linux + macOS
 
-## Direction
+## Product target
 
-This branch is a port of the original Winamp desktop application, not a Qt recreation.
-The existing `qt/` client remains available as a working prototype and reference for
-Linux audio-device experiments, but it is not the product architecture or the source
-of the Winamp user experience.
+Port the original Winamp desktop application to native Linux and macOS. This is
+not a Qt player that imitates Winamp and not a feature-limited classic-skin clone.
+The original source tree is the behavioral and implementation baseline. Preserve
+the original application, Wasabi/Tataki services, skin formats and semantics,
+playlist/library, playback graph, DSP, visualization, preferences, and plug-in
+architecture wherever possible.
 
-The original `Src/` tree is the source of truth for application behavior, UI,
-configuration, media library, playlist, skins, visualization, and plug-in contracts.
-Preserve and port those systems instead of replacing them with new approximations.
+Both platforms are first-class targets:
+- Linux: x86_64 and aarch64 where dependencies permit; native desktop/audio
+  integration (Wayland and X11 where supported, PipeWire/PulseAudio/ALSA as
+  appropriate).
+- macOS: Apple Silicon and Intel where practical; native Cocoa/windowing,
+  CoreAudio, filesystem, IPC, packaging, signing/notarization considerations.
 
-## What the source tree tells us
+No Wine/Proton, no external-player runtime dependency, and no Windows-only
+launcher path. Do not replace the original UX with generic Qt widgets.
 
-The checked-in Visual Studio solution is a multi-project application, not a single
-player source file. It includes the `winampv6` application and a large dependency
-graph: Wasabi, Tataki, playlist, media/metadata utilities, input plug-ins, output
-plug-ins, DSP/visualization-related components, and general plug-ins. The main
-`winampv6` project is explicitly tied to Win32, DirectX 9, Win32 resources,
-Windows multimedia APIs, and Windows system libraries. A Linux port therefore
-needs a platform layer and a native build graph; changing the window toolkit alone
-would discard much of the original application.
+## Existing repository facts
 
-## Porting principles
+The original Visual Studio solution is a multi-project application. It includes
+winampv6 plus Wasabi, Tataki, playlist, metadata/media utilities, input/output
+and general plug-ins. The main project is tightly coupled to Win32, DirectX 9,
+Win32 resources, Windows multimedia APIs, and Windows system libraries.
 
-1. Keep the original Winamp application and Wasabi/Tataki code as the behavioral
-   reference and porting substrate.
-2. Keep the original skin system and its rendering/layout semantics. Classic
-   `.wsz` skins and modern skin support must be tested against real skin archives.
-3. Preserve the original plug-in model where technically possible. Define a Linux
-   ABI/loader strategy rather than silently replacing plug-ins with hard-coded
-   features.
-4. Replace Windows OS services behind narrow platform interfaces: windowing,
-   input, audio output, filesystem/path handling, IPC, timers, networking, and
-   system integration.
-5. Prefer native Linux APIs and libraries. Do not introduce Wine/Proton or require
-   another media player as a runtime dependency.
-6. Keep the current Qt prototype buildable while the native port is developed, but
-   do not expand its bespoke UI as a substitute for porting Winamp.
-7. Do not claim compatibility until it is exercised with original skins, playlists,
-   plug-ins, and representative media.
+The current qt/ directory is a separate, basic Linux prototype with its own
+playback engine and Qt Widgets UI. Its CMake configuration explicitly rejects
+non-Linux platforms. It is useful as a temporary reference for Linux audio
+experiments, but it is not the architecture or implementation of the port. Do not
+mistake making that prototype compile on macOS for porting Winamp.
 
-## Milestones
+## Non-negotiable preservation goals
 
-### P0 — Source and dependency audit
+- Original classic skin engine and behavior, including .wsz archives and
+  independent Main, Equalizer, and Playlist windows.
+- Original modern skin system and Maki execution wherever source and licensing
+  allow; no static-only XML approximation as a substitute.
+- Original window interaction: drag, shade mode, docking/snapping, z-order,
+  transparency/regions where the platform supports them, keyboard shortcuts,
+  context menus, and persisted layout.
+- Original playlist, media library, metadata, preferences, playback graph,
+  input/DSP/output/general plugin contracts, visualization, ReplayGain,
+  crossfade, streaming, and supported media formats.
+- Native platform services and packaging for both Linux and macOS.
+- Compatibility tests using real skins, presets, playlists, plugin fixtures,
+  and media samples.
 
-- Map the `winampv6` entry point and its complete project dependency graph.
-- Classify source files as portable, Windows-wrapper candidates, or deeply
-  Windows-specific.
-- Identify all Win32/COM/DirectX/WinMM/ACM dependencies and their call sites.
-- Inventory Wasabi windowing, skin loading/rendering, input routing, and plug-in
-  registration interfaces.
-- Audit bundled and external dependencies, licenses, and build requirements.
+## Architecture
 
-### P1 — Native build foundation
+Keep portable application logic and platform services separate. Introduce narrow
+platform interfaces for:
+- windows, surfaces, drawing/compositing and input;
+- audio device enumeration, output streams, timing and device changes;
+- filesystem paths, settings, file associations and drag/drop;
+- IPC, single-instance behavior, global shortcuts and desktop integration;
+- dynamic library loading, plugin discovery, lifecycle and isolation;
+- networking, timers, threads, synchronization and system notifications.
 
-- Add a Linux-native build system for the original source components, starting
-  with portable libraries and their existing tests.
-- Introduce explicit platform interfaces and Linux implementations; avoid broad
-  compatibility-header hacks that disguise Win32 assumptions.
-- Establish a repeatable Arch Linux build and CI checks before attempting the
-  complete desktop executable.
+Implement Linux and macOS backends behind those interfaces. Prefer native APIs:
+Linux desktop/window and audio facilities; Cocoa/AppKit and CoreAudio on macOS.
+A cross-platform library may be used where it genuinely preserves Winamp's
+semantics and reduces platform-specific code, but must not flatten the original
+windowing/skin experience.
 
-### P2 — Original desktop shell
+## Build and dependency strategy
 
-- Bring up the original application shell with native Linux windowing and input.
-- Restore classic skin rendering and independent Main, Equalizer, and Playlist
-  windows using original skin assets and behavior.
-- Verify drag, docking/snapping, shade mode, transparency/regions where supported,
-  keyboard shortcuts, context menus, and saved layout.
+Replace the Visual Studio-only solution with a reproducible CMake-based native
+build graph (or another cross-platform build system only if justified). Support
+GCC/Clang on Linux and Apple Clang on macOS. Remove assumptions about MSVC,
+Windows SDK, DirectX, Win32 resources, registry, COM, WinMM/ACM, and Windows DLL
+loading from shared code; isolate unavoidable compatibility shims in platform
+backends.
 
-### P3 — Playback and plug-ins
+Audit all vendored and external dependencies, versions, architectures, licenses,
+and platform support. Do not silently fetch obsolete binary SDKs or assume that
+Windows-only dependencies have portable equivalents. Prefer maintained system
+libraries or pinned source dependencies with reproducible builds.
 
-- Port the original playback graph and plug-in manager.
-- Implement native Linux output and system integration while retaining the
-  original input/DSP/general plug-in contracts where feasible.
-- Validate plug-in discovery, loading, lifecycle, configuration, and failure
-  isolation.
+The Qt prototype may remain buildable independently during migration, but it is
+not the deliverable and must not dictate the port's architecture.
 
-### P4 — Full experience
+## Licensing and provenance gate
 
-- Port media library, metadata editing, playlists, visualization, ReplayGain,
-  crossfade, CD/network features where applicable, preferences, and remaining
-  desktop integrations.
-- Build a compatibility suite from original skins, playlists, presets, and
-  plug-ins, documenting unsupported Windows-only extensions precisely.
+The historical Winamp source release has had restrictive licensing and
+third-party provenance concerns. Before distributing binaries, source changes,
+or a public derivative, verify the exact license text attached to this checkout
+and the rights for every bundled dependency/resource. Do not assume that source
+visibility grants redistribution rights. Keep provenance and license records
+with the port; isolate components whose terms do not permit the intended use.
+This is an engineering constraint, not a reason to silently substitute a clone.
 
-## First engineering gate
+## Completion criteria
 
-Do not start by rewriting the UI. First produce a dependency/call-site map from
-`winampv6` down through Wasabi/Tataki and the platform-specific services. Then
-select the smallest genuinely portable original components, compile them natively,
-and grow the Linux platform layer from those verified boundaries.
+The port is not complete merely because a binary launches or audio plays. A
+release candidate must build and run natively on Linux and macOS and pass:
+- original classic skin loading/rendering and interaction;
+- original modern skin loading and script behavior to the supported compatibility
+  target;
+- playlist/library/metadata/preferences persistence;
+- audio output, seeking, gapless transitions, DSP/EQ, ReplayGain and visualization;
+- plugin loading and lifecycle for the supported native plugin ABI;
+- platform-specific input, device changes, file associations, drag/drop and IPC;
+- clean install/uninstall and packaging on both operating systems.
 
-The goal is the original Winamp experience running natively on Linux, not merely
-an audio player with similar controls.
+Publish a precise compatibility matrix. Unsupported Windows-only plugins must be
+identified as such; do not imply that an arbitrary Windows plugin binary can run
+natively on Linux/macOS.
+
+## Engineering execution
+
+Work toward the complete port, not a sequence of cosmetic prototypes. Make
+coherent subsystem changes, integrate them, and run native builds/tests on both
+platforms. Keep the known-good linamp prototype intact as a fallback/reference.
+Do not claim completion until the criteria above are verified on actual Linux and
+macOS environments.
