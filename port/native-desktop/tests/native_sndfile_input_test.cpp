@@ -161,6 +161,7 @@ int main(int argc, char **argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     const bool reached_eof = g_eof_count.load() > 0;
 
+    const int final_output_time = input->GetOutputTime();
     input->Stop();
     input->Quit();
     output->Quit();
@@ -170,7 +171,7 @@ int main(int argc, char **argv)
 
     if (!reached_eof)
         return fail("Input plugin did not report EOF after output drained");
-    if (input->GetOutputTime() < 50 || input->GetOutputTime() > 1000)
+    if (final_output_time < 50 || final_output_time > 1000)
         return fail("Input seek and output clock callbacks");
     std::puts("Native libsndfile -> Winamp Out_Module -> SDL3 playback test passed.");
     return 0;
