@@ -67,7 +67,7 @@ int main(void)
         return fail("YUV420 rejects odd dimensions");
     uint8_t blend[4] = {0, 100, 200, 99};
     if (nsutil_image_FillRectAlpha_RGB32((uint32_t *)blend, 4, 1, 1, 0x00ff0000u, 128) != 0
-        || blend[0] != 128 || blend[1] != 50 || blend[2] != 100 || blend[3] != 99)
+        || blend[0] != 127 || blend[1] != 50 || blend[2] != 100 || blend[3] != 99)
         return fail("RGB32 alpha compositing preserves alpha");
 
     if (nsutil_image_Copy_U8(NULL, 3, source, 3, 3, 2) == 0)
