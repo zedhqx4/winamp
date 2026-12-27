@@ -24,13 +24,13 @@ int nsutil_iir_Filter_F32(nsutil_iir_t iir, const float *input, float *output, i
 	return 0;
 }
 
-int nsutil_iir_Reset_F32(nsutil_iir_t *iir)
+int nsutil_iir_Reset_F32(nsutil_iir_t iir)
 {
 	ippsIIRSetDlyLine_32f((IppsIIRState_32f *)iir, 0);
 	return 0;
 }
 
-int nsutil_iir_Destroy_F32(nsutil_iir_t *iir)
+int nsutil_iir_Destroy_F32(nsutil_iir_t iir)
 {
 	ippsIIRFree_32f((IppsIIRState_32f *)iir);
 	return 0;
@@ -45,7 +45,7 @@ int nsutil_iir_Create_F64(const double *coefficients, int order, nsutil_iir_t *o
 	return 0;
 }
 
-int nsutil_iir_Filter_F64_IP(nsutil_iir_t *iir, double *samples, int num_samples)
+int nsutil_iir_Filter_F64_IP(nsutil_iir_t iir, double *samples, int num_samples)
 {
 	ippsIIR_64f_I(samples, num_samples, (IppsIIRState_64f *)iir);
 	return 0;
@@ -57,13 +57,13 @@ int nsutil_iir_Filter_F64(nsutil_iir_t iir, const double *input, double *output,
 	return 0;
 }
 
-int nsutil_iir_Reset_F64(nsutil_iir_t *iir)
+int nsutil_iir_Reset_F64(nsutil_iir_t iir)
 {
 	ippsIIRSetDlyLine_64f((IppsIIRState_64f *)iir, 0);
 	return 0;
 }
 
-int nsutil_iir_Destroy_F64(nsutil_iir_t *iir)
+int nsutil_iir_Destroy_F64(nsutil_iir_t iir)
 {
 	ippsIIRFree_64f((IppsIIRState_64f *)iir);
 	return 0;
