@@ -360,7 +360,7 @@ int WAAnalyzeSamples(void *context, const Float_t* left_samples, const Float_t* 
 	size_t batchsamples;
 	size_t cursamplepos;
 
-	if (!rg)
+	if (!rg || !rg->yule_iir || !rg->butter_iir || rg->sampleWindow <= 0)
 		return GAIN_ANALYSIS_ERROR;
 	if ( num_samples == 0 )
 		return GAIN_ANALYSIS_OK;
@@ -481,6 +481,8 @@ DLLEXPORT Float_t WAGetTitleGain(void *context)
 {
 	ReplayGainContext *rg=context;
 	Float_t retval;
+	if (!rg || !rg->yule_iir || !rg->butter_iir)
+		return GAIN_NOT_ENOUGH_SAMPLES;
 	int i;
 
 	retval = analyzeResult ( rg->A, sizeof(rg->A) / sizeof(*(rg->A)) );
@@ -506,6 +508,8 @@ DLLEXPORT Float_t WAGetTitleGain(void *context)
 DLLEXPORT Float_t WAGetAlbumGain(void *context)
 {
 	ReplayGainContext *rg=context;
+	if (!rg)
+		return GAIN_NOT_ENOUGH_SAMPLES;
 	return analyzeResult(rg->B, sizeof(rg->B) / sizeof(*(rg->B)) );
 }
 
