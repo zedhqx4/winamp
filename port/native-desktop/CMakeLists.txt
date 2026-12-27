@@ -33,6 +33,7 @@ target_include_directories(winamp_native_core
         "${CMAKE_CURRENT_LIST_DIR}/platform"
         "${WINAMP_SOURCE_ROOT}/Src/nsutil"
         "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
+        "${WINAMP_SOURCE_ROOT}/Src/replicant"
 )
 target_compile_definitions(winamp_native_core PRIVATE NSUTIL_EXPORTS)
 if(NOT APPLE)
@@ -217,6 +218,8 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/iir.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/fft.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/image.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/alpha.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/window.h"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
