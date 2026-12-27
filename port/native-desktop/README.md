@@ -21,6 +21,8 @@ cmake --build build/native-desktop --parallel
 ctest --test-dir build/native-desktop --output-on-failure
 ```
 
+The install target includes the ReplayGain, PCM, and IIR API headers plus the minimal Wasabi export header they require.
+
 Install to a user prefix:
 
 ```sh
