@@ -1,0 +1,33 @@
+# Native desktop port: first original runtime component
+
+This directory is the native Linux/macOS build entry point for the port. It does not route through the existing Qt Linamp prototype and does not use Wine or Proton.
+
+## What this build currently contains
+
+- The original `Src/ReplayGainAnalysis/gain_analysis.c` implementation and public C API.
+- A portable implementation of the `nsutil` single-precision/double-precision IIR primitives used by ReplayGain, plus the RMS primitive used by the original analyzer.
+- A native test executable covering an IIR impulse response, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates.
+
+The portable IIR backend follows the original IPP tap layout: numerator taps B0..Bn followed by denominator taps A0..An. The IPP-dependent Windows implementation remains in `Src/nsutil/iir.cpp` for the existing Windows build.
+
+## Build on Linux or macOS
+
+From the repository root:
+
+```sh
+cmake -S port/native-desktop -B build/native-desktop -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build/native-desktop --parallel
+ctest --test-dir build/native-desktop --output-on-failure
+```
+
+Install to a user prefix:
+
+```sh
+cmake --install build/native-desktop --prefix "$HOME/.local"
+```
+
+Requirements: CMake 3.21+, Ninja, and a C/C++ compiler. This component has no Qt, FFmpeg, Intel IPP, or platform GUI dependency.
+
+## Scope boundary
+
+This is a real original Winamp module moved onto a native build path, not a finished player. The Winamp application entry point still has extensive Win32 windowing, COM, DirectX, WinMM, registry, and resource dependencies. Those are not hidden behind Wine or replaced by the Linamp prototype. The Wasabi/Maki skin runtime and the player host still need to be integrated into the native application architecture.

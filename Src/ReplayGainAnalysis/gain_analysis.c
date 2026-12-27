@@ -1,7 +1,7 @@
 /*
 *  ReplayGainAnalysis - analyzes input samples and give the recommended dB change
 *  Copyright (C) 2001 David Robinson and Glen Sawyer
-*  Improvements and optimizations added by Frank Klemm, and by Marcel Müller 
+*  Improvements and optimizations added by Frank Klemm, and by Marcel MÃ¼ller 
 *
 *  This library is free software; you can redistribute it and/or
 *  modify it under the terms of the GNU Lesser General Public
@@ -252,6 +252,9 @@ DLLEXPORT int WAResetSampleFrequency(void *context,  long samplefreq )
 	int i;
 	ReplayGainContext *rg=context;
 
+	if (!rg)
+		return INIT_GAIN_ANALYSIS_ERROR;
+
 	// zero out initial values
 	for ( i = 0; i < MAX_ORDER; i++ )
 		rg->linprebuf[i] = rg->loutbuf[i] = rg->rinprebuf[i] = rg->routbuf[i] = 0.;
@@ -290,14 +293,22 @@ DLLEXPORT int WAResetSampleFrequency(void *context,  long samplefreq )
 	// TODO: ippsZero_32f
 	memset ( rg->A, 0, sizeof(rg->A) );
 
-	if (rg->butter_iir)
+		if (rg->butter_iir) {
 		nsutil_iir_Destroy_F32(rg->butter_iir);
-
-	if (rg->yule_iir)
+		rg->butter_iir = NULL;
+	}
+	if (rg->yule_iir) {
 		nsutil_iir_Destroy_F32(rg->yule_iir);
+		rg->yule_iir = NULL;
+	}
 
-	nsutil_iir_Create_F32(ABButter[rg->freqindex], 2, &rg->butter_iir);
-	nsutil_iir_Create_F32(ABYule[rg->freqindex], 10, &rg->yule_iir);
+	if (nsutil_iir_Create_F32(ABButter[rg->freqindex], 2, &rg->butter_iir) != 0)
+		return INIT_GAIN_ANALYSIS_ERROR;
+	if (nsutil_iir_Create_F32(ABYule[rg->freqindex], 10, &rg->yule_iir) != 0) {
+		nsutil_iir_Destroy_F32(rg->butter_iir);
+		rg->butter_iir = NULL;
+		return INIT_GAIN_ANALYSIS_ERROR;
+	}
 
 	return INIT_GAIN_ANALYSIS_OK;
 }
@@ -305,6 +316,8 @@ DLLEXPORT int WAResetSampleFrequency(void *context,  long samplefreq )
 DLLEXPORT int WAInitGainAnalysis(void *context,  long samplefreq)
 {
 	ReplayGainContext *rg=context;
+	if (!rg)
+		return INIT_GAIN_ANALYSIS_ERROR;
 
 	if (WAResetSampleFrequency(context, samplefreq) != INIT_GAIN_ANALYSIS_OK)
 	{
@@ -488,9 +501,16 @@ DLLEXPORT void *WACreateRGContext()
 {
 	return calloc(1, sizeof(ReplayGainContext));
 }
-DLLEXPORT	void WAFreeRGContext(void *context)
+DLLEXPORT void WAFreeRGContext(void *context)
 {
-	free(context);
+	ReplayGainContext *rg = context;
+	if (!rg)
+		return;
+	if (rg->butter_iir)
+		nsutil_iir_Destroy_F32(rg->butter_iir);
+	if (rg->yule_iir)
+		nsutil_iir_Destroy_F32(rg->yule_iir);
+	free(rg);
 }
 
 /* end of gain_analysis.c */

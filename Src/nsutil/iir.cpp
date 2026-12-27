@@ -12,13 +12,13 @@ int nsutil_iir_Create_F32(const float *coefficients, int order, nsutil_iir_t *ou
 	return 0;
 }
 
-int nsutil_iir_Filter_F32_IP(nsutil_iir_t *iir, float *samples, int num_samples)
+int nsutil_iir_Filter_F32_IP(nsutil_iir_t iir, float *samples, int num_samples)
 {
 	ippsIIR_32f_I(samples, num_samples, (IppsIIRState_32f *)iir);
 	return 0;
 }
 
-int nsutil_iir_Filter_F32(nsutil_iir_t *iir, const float *input, float *output, int num_samples)
+int nsutil_iir_Filter_F32(nsutil_iir_t iir, const float *input, float *output, int num_samples)
 {
 	ippsIIR_32f(input, output, num_samples, (IppsIIRState_32f *)iir);
 	return 0;
@@ -51,7 +51,7 @@ int nsutil_iir_Filter_F64_IP(nsutil_iir_t *iir, double *samples, int num_samples
 	return 0;
 }
 
-int nsutil_iir_Filter_642(nsutil_iir_t *iir, const double *input, double *output, int num_samples)
+int nsutil_iir_Filter_F64(nsutil_iir_t iir, const double *input, double *output, int num_samples)
 {
 	ippsIIR_64f(input, output, num_samples, (IppsIIRState_64f *)iir);
 	return 0;
