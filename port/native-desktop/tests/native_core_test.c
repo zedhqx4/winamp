@@ -1,6 +1,7 @@
 #include "gain_analysis.h"
 #include "iir.h"
 #include "pcm.h"
+#include "window.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -12,6 +13,39 @@ static int fail(const char *message)
 {
     fprintf(stderr, "FAIL: %s\n", message);
     return 1;
+}
+
+static int test_windows(void)
+{
+    float hann[8] = {0};
+    const float expected_hann[] = {0.0f, 0.18825510f, 0.61126047f, 0.95048443f, 0.95048443f, 0.61126047f, 0.18825510f, 0.0f};
+    if (nsutil_window_FillHann_F32_IP(hann, 8) != 0)
+        return fail("fill Hann window");
+    for (int i = 0; i < 8; ++i) {
+        if (fabsf(hann[i] - expected_hann[i]) > 1.0e-6f)
+            return fail("Hann window coefficient");
+    }
+
+    float kaiser[8] = {0};
+    if (nsutil_window_FillKaiser_F32_IP(kaiser, 1.0f, 8) != 0)
+        return fail("fill Kaiser window");
+    if (fabsf(kaiser[0] - 0.135534f) > 1.0e-5f
+        || fabsf(kaiser[1] - 0.429046f) > 1.0e-5f
+        || fabsf(kaiser[2] - 0.755146f) > 1.0e-5f
+        || fabsf(kaiser[3] - 0.970290f) > 1.0e-5f)
+        return fail("Kaiser window coefficients");
+
+    float signal[8];
+    for (int i = 0; i < 8; ++i)
+        signal[i] = 1.0f;
+    if (nsutil_window_Multiply_F32_IP(signal, hann, 8) != 0
+        || fabsf(signal[3] - hann[3]) > 1.0e-7f)
+        return fail("window multiply");
+    if (nsutil_window_Hann_F32_IP(signal, 2) == 0)
+        return fail("Hann rejects too-short vector");
+    if (nsutil_window_FillKaiser_F32_IP(kaiser, -1.0f, 8) == 0)
+        return fail("Kaiser rejects negative alpha");
+    return 0;
 }
 
 static int test_pcm_conversions(void)
@@ -161,6 +195,8 @@ static int test_replaygain(void)
 
 int main(void)
 {
+    if (test_windows() != 0)
+        return 1;
     if (test_pcm_conversions() != 0)
         return 1;
     if (test_iir_filter() != 0)
