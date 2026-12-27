@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
+#include <climits>
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
@@ -20,6 +22,7 @@ namespace {
 constexpr int kMaximumChannels = 8;
 constexpr sf_count_t kFramesPerBlock = 576;
 constexpr int kMaximumOutputBytes = 8192;
+constexpr int kMaximumDspMultiplier = 2;
 
 std::mutex g_state_mutex;
 std::mutex g_host_mutex;
@@ -35,6 +38,8 @@ SNDFILE *g_file = nullptr;
 SF_INFO g_info = {};
 std::string g_current_file;
 winamp_native_host_callbacks_v1 g_host = {};
+
+extern In_Module input_module;
 
 void close_source_locked()
 {
@@ -58,30 +63,33 @@ void notify_eof()
         callbacks.post_input_eof(callbacks.context);
 }
 
-void apply_seek_if_requested(SNDFILE *file, const SF_INFO &info)
-{
-    const int requested = g_pending_seek.exchange(-1);
-    if (requested < 0 || !file || info.samplerate <= 0)
-        return;
-
-    const sf_count_t frame = static_cast<sf_count_t>(requested) * info.samplerate / 1000;
-    if (sf_seek(file, frame, SEEK_SET) >= 0 && plugin.outMod)
-        plugin.outMod->Flush(requested);
-}
-
 void playback_worker(SNDFILE *file, SF_INFO info)
 {
     const int frame_bytes = info.channels * static_cast<int>(sizeof(short));
-    const sf_count_t block_frames = std::min<sf_count_t>(kFramesPerBlock, kMaximumOutputBytes / frame_bytes);
+    const sf_count_t block_frames = std::min<sf_count_t>(
+        kFramesPerBlock, kMaximumOutputBytes / (frame_bytes * kMaximumDspMultiplier));
     if (block_frames <= 0) {
         g_stop.store(true);
         return;
     }
 
-    std::array<short, static_cast<size_t>(kFramesPerBlock) * kMaximumChannels> samples = {};
+    std::array<short, static_cast<size_t>(kFramesPerBlock) * kMaximumChannels * kMaximumDspMultiplier> samples = {};
     bool eof = false;
 
     while (!g_stop.load()) {
+        const int requested_seek = g_pending_seek.exchange(-1);
+        if (requested_seek >= 0 && info.samplerate > 0) {
+            const sf_count_t frame = static_cast<sf_count_t>(requested_seek) * info.samplerate / 1000;
+            if (sf_seek(file, frame, SEEK_SET) >= 0) {
+                eof = false;
+                if (input_module.outMod)
+                    input_module.outMod->Flush(requested_seek);
+            }
+        }
+
+        if (g_stop.load())
+            break;
+
         if (g_paused.load()) {
             std::unique_lock<std::mutex> lock(g_state_mutex);
             g_state_changed.wait_for(lock, std::chrono::milliseconds(10), [] {
@@ -90,13 +98,8 @@ void playback_worker(SNDFILE *file, SF_INFO info)
             continue;
         }
 
-        if (g_stop.load())
-            break;
-
-        apply_seek_if_requested(file, info);
-
         if (eof) {
-            if (plugin.outMod && !plugin.outMod->IsPlaying()) {
+            if (input_module.outMod && !input_module.outMod->IsPlaying()) {
                 notify_eof();
                 break;
             }
@@ -104,47 +107,48 @@ void playback_worker(SNDFILE *file, SF_INFO info)
             continue;
         }
 
-        if (!plugin.outMod || plugin.outMod->CanWrite() < block_frames * frame_bytes) {
+        const bool dsp_active = input_module.dsp_isactive && input_module.dsp_dosamples
+            && input_module.dsp_isactive();
+        const int required_bytes = static_cast<int>(block_frames) * frame_bytes * (dsp_active ? 2 : 1);
+        if (!input_module.outMod || input_module.outMod->CanWrite() < required_bytes) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }
 
         const sf_count_t frames_read = sf_readf_short(file, samples.data(), block_frames);
-        if (frames_read < 0) {
+        if (frames_read <= 0) {
             eof = true;
-            if (plugin.outMod)
-                plugin.outMod->Write(nullptr, 0);
+            if (input_module.outMod)
+                input_module.outMod->Write(nullptr, 0);
             continue;
         }
 
-        if (frames_read == 0) {
-            eof = true;
-            if (plugin.outMod)
-                plugin.outMod->Write(nullptr, 0);
-            continue;
-        }
-
-        if (plugin.dsp_isactive && plugin.dsp_dosamples && plugin.dsp_isactive()) {
-            const int processed = plugin.dsp_dosamples(samples.data(), static_cast<int>(frames_read),
-                                                       16, info.channels, info.samplerate);
+        sf_count_t output_frames = frames_read;
+        if (dsp_active) {
+            const int processed = input_module.dsp_dosamples(samples.data(), static_cast<int>(frames_read),
+                                                             16, info.channels, info.samplerate);
             if (processed < 0 || processed > static_cast<int>(samples.size() / static_cast<size_t>(info.channels))) {
                 eof = true;
-                if (plugin.outMod)
-                    plugin.outMod->Write(nullptr, 0);
+                if (input_module.outMod)
+                    input_module.outMod->Write(nullptr, 0);
                 continue;
             }
+            output_frames = processed;
         }
 
-        if (plugin.outMod) {
-            const int timestamp = plugin.outMod->GetWrittenTime();
-            if (frames_read >= 576) {
-                if (plugin.SAAddPCMData)
-                    plugin.SAAddPCMData(samples.data(), info.channels, 16, timestamp);
-                if (plugin.VSAAddPCMData)
-                    plugin.VSAAddPCMData(samples.data(), info.channels, 16, timestamp);
+        if (output_frames == 0)
+            continue;
+
+        if (input_module.outMod) {
+            const int timestamp = input_module.outMod->GetWrittenTime();
+            if (output_frames >= 576) {
+                if (input_module.SAAddPCMData)
+                    input_module.SAAddPCMData(samples.data(), info.channels, 16, timestamp);
+                if (input_module.VSAAddPCMData)
+                    input_module.VSAAddPCMData(samples.data(), info.channels, 16, timestamp);
             }
-            const int bytes = static_cast<int>(frames_read) * frame_bytes;
-            if (plugin.outMod->Write(reinterpret_cast<char *>(samples.data()), bytes) != 0)
+            const int bytes = static_cast<int>(output_frames) * frame_bytes;
+            if (input_module.outMod->Write(reinterpret_cast<char *>(samples.data()), bytes) != 0)
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     }
@@ -182,29 +186,33 @@ int WINAMP_PLUGIN_CALL input_init()
 
 void WINAMP_PLUGIN_CALL input_quit()
 {
-    if (g_worker.joinable()) {
-        g_stop.store(true);
-        g_state_changed.notify_all();
+    g_stop.store(true);
+    g_state_changed.notify_all();
+    if (g_worker.joinable())
         g_worker.join();
+    if (input_module.outMod)
+        input_module.outMod->Close();
+    {
+        std::lock_guard<std::mutex> lock(g_state_mutex);
+        close_source_locked();
     }
-    if (plugin.outMod)
-        plugin.outMod->Close();
-    close_source_locked();
 }
 
 void input_get_file_info(const in_char *filename, in_char *title, int *length_in_ms)
 {
+    std::string fallback_path;
     const char *path = (filename && filename[0]) ? filename : nullptr;
     if (!path) {
         std::lock_guard<std::mutex> lock(g_state_mutex);
-        path = g_current_file.empty() ? nullptr : g_current_file.c_str();
-        if (!path) {
-            if (length_in_ms)
-                *length_in_ms = -1;
-            if (title)
-                title[0] = '\0';
-            return;
-        }
+        fallback_path = g_current_file;
+        path = fallback_path.empty() ? nullptr : fallback_path.c_str();
+    }
+    if (!path) {
+        if (length_in_ms)
+            *length_in_ms = -1;
+        if (title)
+            title[0] = '\0';
+        return;
     }
 
     SF_INFO info = {};
@@ -212,14 +220,13 @@ void input_get_file_info(const in_char *filename, in_char *title, int *length_in
     if (!file) {
         if (length_in_ms)
             *length_in_ms = -1;
-        if (title) {
+        if (title)
             std::snprintf(title, GETFILEINFO_TITLE_LENGTH, "%s", path);
-        }
         return;
     }
 
     if (length_in_ms && info.samplerate > 0)
-        *length_in_ms = static_cast<int>(std::min<sf_count_t>(info.frames * 1000 / info.samplerate, INT32_MAX));
+        *length_in_ms = static_cast<int>(std::min<sf_count_t>(info.frames * 1000 / info.samplerate, INT_MAX));
 
     if (title) {
         const char *metadata = sf_get_string(file, SF_STR_TITLE);
@@ -240,17 +247,19 @@ int WINAMP_PLUGIN_CALL input_is_our_file(const in_char *filename)
 
 int WINAMP_PLUGIN_CALL input_play(const in_char *filename)
 {
-    if (!filename || !filename[0] || !plugin.outMod)
+    if (!filename || !filename[0] || !input_module.outMod)
         return -1;
 
-    if (g_worker.joinable()) {
-        g_stop.store(true);
-        g_state_changed.notify_all();
+    g_stop.store(true);
+    g_state_changed.notify_all();
+    if (g_worker.joinable())
         g_worker.join();
-    }
 
-    plugin.outMod->Close();
-    close_source_locked();
+    input_module.outMod->Close();
+    {
+        std::lock_guard<std::mutex> lock(g_state_mutex);
+        close_source_locked();
+    }
 
     SF_INFO info = {};
     SNDFILE *file = sf_open(filename, SFM_READ, &info);
@@ -261,8 +270,8 @@ int WINAMP_PLUGIN_CALL input_play(const in_char *filename)
         return -2;
     }
 
-    const int length_ms = static_cast<int>(std::min<sf_count_t>(info.frames * 1000 / info.samplerate, INT32_MAX));
-    const int latency = plugin.outMod->Open(info.samplerate, info.channels, 16, -1, -1);
+    const int length_ms = static_cast<int>(std::min<sf_count_t>(info.frames * 1000 / info.samplerate, INT_MAX));
+    const int latency = input_module.outMod->Open(info.samplerate, info.channels, 16, -1, -1);
     if (latency < 0) {
         sf_close(file);
         return -2;
@@ -279,23 +288,24 @@ int WINAMP_PLUGIN_CALL input_play(const in_char *filename)
     g_stop.store(false);
     g_paused.store(false);
 
-    plugin.outMod->SetVolume(g_volume.load());
-    plugin.outMod->SetPan(g_pan.load());
-    if (plugin.SAVSAInit)
-        plugin.SAVSAInit(latency, info.samplerate);
-    if (plugin.VSASetInfo)
-        plugin.VSASetInfo(info.samplerate, info.channels);
-    if (plugin.SetInfo) {
+    input_module.outMod->SetVolume(g_volume.load());
+    input_module.outMod->SetPan(g_pan.load());
+    if (input_module.SAVSAInit)
+        input_module.SAVSAInit(latency, info.samplerate);
+    if (input_module.VSASetInfo)
+        input_module.VSASetInfo(info.samplerate, info.channels);
+    if (input_module.SetInfo) {
         const int bitrate = static_cast<int>((static_cast<int64_t>(info.samplerate) * info.channels * 16) / 1000);
-        plugin.SetInfo(bitrate, info.samplerate / 1000, info.channels > 1, 1);
+        input_module.SetInfo(bitrate, info.samplerate / 1000, info.channels > 1, 1);
     }
 
     try {
         g_worker = std::thread(playback_worker, file, info);
     } catch (...) {
-        plugin.outMod->Close();
-        if (plugin.SAVSADeInit)
-            plugin.SAVSADeInit();
+        input_module.outMod->Close();
+        if (input_module.SAVSADeInit)
+            input_module.SAVSADeInit();
+        std::lock_guard<std::mutex> lock(g_state_mutex);
         close_source_locked();
         return -2;
     }
@@ -305,16 +315,16 @@ int WINAMP_PLUGIN_CALL input_play(const in_char *filename)
 void WINAMP_PLUGIN_CALL input_pause()
 {
     g_paused.store(true);
-    if (plugin.outMod)
-        plugin.outMod->Pause(1);
+    if (input_module.outMod)
+        input_module.outMod->Pause(1);
     g_state_changed.notify_all();
 }
 
 void WINAMP_PLUGIN_CALL input_unpause()
 {
     g_paused.store(false);
-    if (plugin.outMod)
-        plugin.outMod->Pause(0);
+    if (input_module.outMod)
+        input_module.outMod->Pause(0);
     g_state_changed.notify_all();
 }
 
@@ -329,11 +339,14 @@ void WINAMP_PLUGIN_CALL input_stop()
     g_state_changed.notify_all();
     if (g_worker.joinable())
         g_worker.join();
-    if (plugin.outMod)
-        plugin.outMod->Close();
-    if (plugin.SAVSADeInit)
-        plugin.SAVSADeInit();
-    close_source_locked();
+    if (input_module.outMod)
+        input_module.outMod->Close();
+    if (input_module.SAVSADeInit)
+        input_module.SAVSADeInit();
+    {
+        std::lock_guard<std::mutex> lock(g_state_mutex);
+        close_source_locked();
+    }
     g_paused.store(false);
 }
 
@@ -344,41 +357,37 @@ int WINAMP_PLUGIN_CALL input_get_length()
 
 int WINAMP_PLUGIN_CALL input_get_output_time()
 {
-    return plugin.outMod ? plugin.outMod->GetOutputTime() : 0;
+    return input_module.outMod ? input_module.outMod->GetOutputTime() : 0;
 }
 
 void WINAMP_PLUGIN_CALL input_set_output_time(int time_ms)
 {
-    if (time_ms < 0)
-        time_ms = 0;
-    g_pending_seek.store(time_ms);
+    g_pending_seek.store(std::max(time_ms, 0));
     g_state_changed.notify_all();
 }
 
 void WINAMP_PLUGIN_CALL input_set_volume(int volume)
 {
     g_volume.store(volume == -666 ? 255 : std::clamp(volume, 0, 255));
-    if (plugin.outMod)
-        plugin.outMod->SetVolume(g_volume.load());
+    if (input_module.outMod)
+        input_module.outMod->SetVolume(g_volume.load());
 }
 
 void WINAMP_PLUGIN_CALL input_set_pan(int pan)
 {
     g_pan.store(std::clamp(pan, -128, 128));
-    if (plugin.outMod)
-        plugin.outMod->SetPan(g_pan.load());
+    if (input_module.outMod)
+        input_module.outMod->SetPan(g_pan.load());
 }
 
 In_Module input_module = {
     IN_VER_RET,
     const_cast<char *>("Winamp native libsndfile input module"),
-    nullptr,
-    nullptr,
-    const_cast<char *>("wav;wave; aiff;aif;aifc; au;snd; flac; ogg;oga;opus; caf;w64;rf64; voc;svx; ircam; mat; paf;htk; sds;avr; sd2;xi; mp3"),
+    nullptr, nullptr,
+    const_cast<char *>("wav\0Waveform audio\0wave\0Waveform audio\0aiff\0Audio Interchange File Format\0aif\0Audio Interchange File Format\0aifc\0Compressed AIFF\0au\0Sun/NeXT audio\0snd\0Sun/NeXT audio\0flac\0FLAC audio\0ogg\0Ogg Vorbis audio\0oga\0Ogg audio\0opus\0Opus audio\0caf\0Core Audio Format\0w64\0Wave64 audio\0rf64\0RF64 audio\0voc\0Creative Voice audio\0svx\0Amiga IFF audio\0ircam\0IRCAM audio\0mat\0MAT audio\0paf\0PARIS audio\0htk\0HTK audio\0sds\0MIDI Sample Dump\0avr\0Audio Visual Research audio\0sd2\0Sound Designer II audio\0xi\0FastTracker XI audio\0mp3\0MPEG Layer III audio\0\0"),
     1,
     IN_MODULE_FLAG_USES_OUTPUT_PLUGIN,
-    nullptr,
-    nullptr,
+    nullptr, nullptr,
     input_init,
     input_quit,
     input_get_file_info,
