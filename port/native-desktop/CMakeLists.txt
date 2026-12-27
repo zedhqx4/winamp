@@ -106,7 +106,7 @@ if(BUILD_TESTING)
     )
 endif()
 
-install(TARGETS winamp_replaygain
+install(TARGETS winamp_replaygain winamp_native_module
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
@@ -115,6 +115,11 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/iir.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
+    "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
+    "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
+    DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
+)
+install(FILES "${CMAKE_CURRENT_LIST_DIR}/platform/native_module.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 install(FILES "${WINAMP_SOURCE_ROOT}/Src/Wasabi/bfc/platform/export.h"
