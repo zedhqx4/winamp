@@ -82,6 +82,14 @@ if(BUILD_TESTING)
         "${WINAMP_SOURCE_ROOT}/Src/Winamp"
     )
     add_test(NAME native_plugin_header_abi COMMAND winamp_native_plugin_headers_smoke)
+
+    add_executable(winamp_native_types_smoke
+        tests/portable_types_smoke.c
+    )
+    target_include_directories(winamp_native_types_smoke PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/replicant"
+    )
+    add_test(NAME native_foundation_types COMMAND winamp_native_types_smoke)
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
     )
