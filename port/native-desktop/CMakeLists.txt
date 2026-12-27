@@ -97,6 +97,39 @@ if(WINAMP_BUILD_SDL3_OUTPUT)
         message(STATUS "SDL3 >= 3.2 not found; skipping the native SDL3 output plugin")
     endif()
 endif()
+find_package(Threads REQUIRED)
+option(WINAMP_BUILD_SNDFILE_INPUT "Build the native libsndfile Winamp input plugin when libsndfile is available" ON)
+if(WINAMP_BUILD_SNDFILE_INPUT)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(SNDFILE QUIET IMPORTED_TARGET sndfile)
+    endif()
+    if(SNDFILE_FOUND)
+        add_library(in_sndfile MODULE
+            plugins/in_sndfile.cpp
+        )
+        target_include_directories(in_sndfile PRIVATE
+            "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+            "${CMAKE_CURRENT_LIST_DIR}/platform"
+        )
+        target_link_libraries(in_sndfile PRIVATE PkgConfig::SNDFILE Threads::Threads)
+        set_target_properties(in_sndfile PROPERTIES
+            PREFIX ""
+            OUTPUT_NAME "in_sndfile"
+        )
+        if(APPLE)
+            set_target_properties(in_sndfile PROPERTIES INSTALL_RPATH "@loader_path")
+        else()
+            set_target_properties(in_sndfile PROPERTIES INSTALL_RPATH "$ORIGIN")
+        endif()
+        install(TARGETS in_sndfile
+            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}/winamp/plugins"
+            RUNTIME DESTINATION "${CMAKE_INSTALL_LIBDIR}/winamp/plugins"
+        )
+    else()
+        message(STATUS "libsndfile not found; skipping the native libsndfile input plugin")
+    endif()
+endif()
 add_library(winamp_native_module STATIC
     platform/native_module.cpp
 )
@@ -193,6 +226,21 @@ if(BUILD_TESTING)
         COMMAND winamp_native_input_loader_test $<TARGET_FILE:winamp_native_test_input>
     )
 
+    if(TARGET in_sndfile AND TARGET out_sdl3)
+        add_executable(winamp_native_sndfile_input_test
+            tests/native_sndfile_input_test.cpp
+        )
+        target_include_directories(winamp_native_sndfile_input_test PRIVATE
+            "${CMAKE_CURRENT_LIST_DIR}/platform"
+            "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+        )
+        target_link_libraries(winamp_native_sndfile_input_test PRIVATE
+            winamp_native_module PkgConfig::SNDFILE SDL3::SDL3 Threads::Threads
+        )
+        add_test(NAME native_sndfile_to_sdl3_playback
+            COMMAND winamp_native_sndfile_input_test $<TARGET_FILE:in_sndfile> $<TARGET_FILE:out_sdl3>
+        )
+    endif()
     if(TARGET out_sdl3)
         add_executable(winamp_native_sdl3_output_probe
             tests/native_sdl3_output_probe.cpp
