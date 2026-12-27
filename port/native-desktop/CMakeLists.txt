@@ -23,6 +23,7 @@ get_filename_component(WINAMP_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSO
 # Intel IPP is replaced only for the IIR and RMS primitives it consumes.
 add_library(winamp_native_core SHARED
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_pcm.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_fft.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_window.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_iir.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_image.cpp"
@@ -215,6 +216,7 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/iir.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/fft.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/window.h"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
