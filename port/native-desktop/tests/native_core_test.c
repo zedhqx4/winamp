@@ -1,7 +1,10 @@
 #include "gain_analysis.h"
 #include "iir.h"
+#include "pcm.h"
 
 #include <math.h>
+#include <stdint.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -9,6 +12,51 @@ static int fail(const char *message)
 {
     fprintf(stderr, "FAIL: %s\n", message);
     return 1;
+}
+
+static int test_pcm_conversions(void)
+{
+    const float input[] = {-1.0f, -0.5f, 0.0f, 0.5f, 1.0f};
+    uint8_t pcm8[5] = {0};
+    const uint8_t expected8[] = {0, 64, 128, 192, 255};
+    int16_t pcm16[5] = {0};
+    const int16_t expected16[] = {-32768, -16384, 0, 16384, 32767};
+    uint8_t pcm24[15] = {0};
+    const uint8_t expected24[] = {0x00,0x00,0x80, 0x00,0x00,0xc0, 0x00,0x00,0x00, 0x00,0x00,0x40, 0xff,0xff,0x7f};
+    int32_t pcm32[5] = {0};
+    const int32_t expected32[] = {INT32_MIN, -1073741824, 0, 1073741824, INT32_MAX};
+
+    if (nsutil_pcm_FloatToInt_Interleaved(pcm8, input, 8, 5) != 0 || memcmp(pcm8, expected8, sizeof(expected8)) != 0)
+        return fail("float to unsigned 8-bit PCM");
+    if (nsutil_pcm_FloatToInt_Interleaved(pcm16, input, 16, 5) != 0 || memcmp(pcm16, expected16, sizeof(expected16)) != 0)
+        return fail("float to signed 16-bit PCM");
+    if (nsutil_pcm_FloatToInt_Interleaved(pcm24, input, 24, 5) != 0 || memcmp(pcm24, expected24, sizeof(expected24)) != 0)
+        return fail("float to packed 24-bit PCM");
+    if (nsutil_pcm_FloatToInt_Interleaved(pcm32, input, 32, 5) != 0 || memcmp(pcm32, expected32, sizeof(expected32)) != 0)
+        return fail("float to signed 32-bit PCM");
+
+    float round_trip[5] = {0};
+    if (nsutil_pcm_IntToFloat_Interleaved(round_trip, pcm24, 24, 5) != 0)
+        return fail("packed 24-bit PCM to float");
+    if (fabsf(round_trip[0] + 1.0f) > 1.0e-7f || fabsf(round_trip[1] + 0.5f) > 1.0e-7f
+        || fabsf(round_trip[2]) > 1.0e-7f || fabsf(round_trip[3] - 0.5f) > 1.0e-7f || round_trip[4] < 0.999999f)
+        return fail("signed 24-bit sign extension and normalization");
+
+    const int8_t signed8[] = {-128, -1, 0, 127};
+    const int16_t expectedSigned8[] = {-32768, -256, 0, 32512};
+    int16_t expanded[4] = {0};
+    if (nsutil_pcm_S8ToS16_Interleaved(expanded, signed8, 4) != 0 || memcmp(expanded, expectedSigned8, sizeof(expectedSigned8)) != 0)
+        return fail("signed 8-bit to 16-bit expansion");
+
+    const uint8_t unsigned8[] = {0, 127, 128, 255};
+    const int16_t expectedUnsigned8[] = {-32768, -256, 0, 32512};
+    if (nsutil_pcm_U8ToS16_Interleaved(expanded, unsigned8, 4) != 0 || memcmp(expanded, expectedUnsigned8, sizeof(expectedUnsigned8)) != 0)
+        return fail("unsigned 8-bit to 16-bit expansion");
+    if (nsutil_pcm_FloatToInt_Interleaved_Gain(pcm16, input, 16, 5, 2.0f) != 0 || pcm16[0] != INT16_MIN || pcm16[4] != INT16_MAX)
+        return fail("PCM gain saturation");
+    if (nsutil_pcm_FloatToInt_Interleaved(NULL, input, 16, 1) == 0)
+        return fail("PCM rejects null destination");
+    return 0;
 }
 
 static int test_iir_filter(void)
@@ -113,6 +161,8 @@ static int test_replaygain(void)
 
 int main(void)
 {
+    if (test_pcm_conversions() != 0)
+        return 1;
     if (test_iir_filter() != 0)
         return 1;
     if (test_iir_filter_f64() != 0)
