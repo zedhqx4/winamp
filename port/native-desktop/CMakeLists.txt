@@ -24,6 +24,7 @@ get_filename_component(WINAMP_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSO
 add_library(winamp_replaygain SHARED
     "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.c"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_pcm.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_window.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/native/nsutil_iir.cpp"
 )
 
@@ -122,6 +123,7 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/ReplayGainAnalysis/gain_analysis.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/iir.h"
     "${WINAMP_SOURCE_ROOT}/Src/nsutil/pcm.h"
+    "${WINAMP_SOURCE_ROOT}/Src/nsutil/window.h"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/OUT.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/DSP.H"
