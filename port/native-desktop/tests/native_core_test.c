@@ -42,6 +42,28 @@ static int test_iir_filter(void)
     return 0;
 }
 
+static int test_iir_filter_f64(void)
+{
+    const double taps[] = {1.0, 0.0, 1.0, 0.0};
+    const double input[] = {0.125, -0.25, 0.5, -1.0};
+    double output[4] = {0};
+    nsutil_iir_t filter = NULL;
+
+    if (nsutil_iir_Create_F64(taps, 1, &filter) != 0 || !filter)
+        return fail("F64 IIR state creation");
+    if (nsutil_iir_Filter_F64(filter, input, output, 4) != 0)
+        return fail("F64 IIR out-of-place filtering");
+    for (int i = 0; i < 4; ++i) {
+        if (fabs(output[i] - input[i]) > 1.0e-12)
+            return fail("F64 IIR identity response");
+    }
+    if (nsutil_iir_Reset_F64(filter) != 0)
+        return fail("F64 IIR state reset");
+    if (nsutil_iir_Destroy_F64(filter) != 0)
+        return fail("F64 IIR state destruction");
+    return 0;
+}
+
 static int test_replaygain(void)
 {
     enum { SAMPLE_RATE = 44100, SAMPLE_COUNT = 44100, CHUNK_SIZE = 4096 };
@@ -92,6 +114,8 @@ static int test_replaygain(void)
 int main(void)
 {
     if (test_iir_filter() != 0)
+        return 1;
+    if (test_iir_filter_f64() != 0)
         return 1;
     if (test_replaygain() != 0)
         return 1;

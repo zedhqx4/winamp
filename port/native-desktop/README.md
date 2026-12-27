@@ -6,7 +6,7 @@ This directory is the native Linux/macOS build entry point for the port. It does
 
 - The original `Src/ReplayGainAnalysis/gain_analysis.c` implementation and public C API.
 - A portable implementation of the `nsutil` single-precision/double-precision IIR primitives used by ReplayGain, plus the RMS primitive used by the original analyzer.
-- A native test executable covering an IIR impulse response, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates.
+- A native test executable covering F32 IIR impulse response and reset, F64 identity response and reset, streaming stereo ReplayGain analysis, result validity, and rejection of unsupported sample rates.
 
 The portable IIR backend follows the original IPP tap layout: numerator taps B0..Bn followed by denominator taps A0..An. The IPP-dependent Windows implementation remains in `Src/nsutil/iir.cpp` for the existing Windows build.
 

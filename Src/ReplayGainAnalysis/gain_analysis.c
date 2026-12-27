@@ -293,7 +293,7 @@ DLLEXPORT int WAResetSampleFrequency(void *context,  long samplefreq )
 	// TODO: ippsZero_32f
 	memset ( rg->A, 0, sizeof(rg->A) );
 
-		if (rg->butter_iir) {
+	if (rg->butter_iir) {
 		nsutil_iir_Destroy_F32(rg->butter_iir);
 		rg->butter_iir = NULL;
 	}
@@ -353,8 +353,13 @@ int WAAnalyzeSamples(void *context, const Float_t* left_samples, const Float_t* 
 	size_t batchsamples;
 	size_t cursamplepos;
 
+	if (!rg)
+		return GAIN_ANALYSIS_ERROR;
 	if ( num_samples == 0 )
 		return GAIN_ANALYSIS_OK;
+
+	if (!left_samples || (num_channels == 2 && !right_samples))
+		return GAIN_ANALYSIS_ERROR;
 
 	cursamplepos = 0;
 	batchsamples = num_samples;
