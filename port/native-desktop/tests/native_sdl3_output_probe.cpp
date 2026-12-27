@@ -48,7 +48,7 @@ int main(int argc, char **argv)
         return fail("SDL3 output queue should accept PCM data");
     }
 
-    char pcm[512] = {};
+    char pcm[8192] = {};
     if (output->Write(pcm, static_cast<int>(sizeof(pcm))) != 0) {
         output->Close(); output->Quit(); winamp_native_module_close(module_handle);
         return fail("SDL3 output rejected a 16-bit stereo PCM buffer");
