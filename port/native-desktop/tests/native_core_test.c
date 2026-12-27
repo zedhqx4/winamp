@@ -1,5 +1,6 @@
 #include "gain_analysis.h"
 #include "iir.h"
+#include "fft.h"
 #include "pcm.h"
 #include "window.h"
 
@@ -13,6 +14,57 @@ static int fail(const char *message)
 {
     fprintf(stderr, "FAIL: %s\n", message);
     return 1;
+}
+
+static int test_real_fft_perm_layout(void)
+{
+    nsutil_fft_t fft = NULL;
+    if (nsutil_fft_Create_F32R(&fft, 3, nsutil_fft_accurate) != 0 || !fft)
+        return fail("create 8-point real FFT");
+
+    float impulse[8] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    if (nsutil_fft_Forward_F32R_IP(fft, impulse) != 0)
+        return fail("forward FFT impulse");
+    const float expected_impulse[] = {1.0f, 1.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f};
+    for (int i = 0; i < 8; ++i) {
+        if (fabsf(impulse[i] - expected_impulse[i]) > 1.0e-5f)
+            return fail("IPP Perm impulse layout");
+    }
+
+    float constant[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    if (nsutil_fft_Forward_F32R_IP(fft, constant) != 0
+        || fabsf(constant[0] - 8.0f) > 1.0e-5f
+        || fabsf(constant[1]) > 1.0e-5f)
+        return fail("FFT DC and Nyquist bins");
+
+    const double pi = 3.14159265358979323846;
+    float cosine[8];
+    for (int i = 0; i < 8; ++i)
+        cosine[i] = static_cast<float>(cos(2.0 * pi * 2.0 * i / 8.0));
+    if (nsutil_fft_Forward_F32R_IP(fft, cosine) != 0
+        || fabsf(cosine[4] - 4.0f) > 1.0e-4f
+        || fabsf(cosine[5]) > 1.0e-4f)
+        return fail("FFT cosine bin in Perm layout");
+
+    float sine[8];
+    for (int i = 0; i < 8; ++i)
+        sine[i] = static_cast<float>(sin(2.0 * pi * i / 8.0));
+    if (nsutil_fft_Forward_F32R_IP(fft, sine) != 0
+        || fabsf(sine[2]) > 1.0e-4f
+        || fabsf(sine[3] + 4.0f) > 1.0e-4f)
+        return fail("FFT forward sine imaginary sign");
+
+    if (nsutil_fft_Forward_F32R_IP(fft, NULL) == 0)
+        return fail("FFT rejects null input");
+    if (nsutil_fft_Destroy_F32R(&fft) != 0 || fft != NULL)
+        return fail("destroy FFT and clear handle");
+    if (nsutil_fft_Destroy_F32R(&fft) != 0)
+        return fail("FFT destroy is safe for empty handle");
+    if (nsutil_fft_Create_F32R(&fft, 0, nsutil_fft_fast) == 0 || fft != NULL)
+        return fail("FFT rejects invalid order");
+    if (nsutil_fft_Create_F32R(&fft, 3, 99) == 0 || fft != NULL)
+        return fail("FFT rejects invalid accuracy hint");
+    return 0;
 }
 
 static int test_windows(void)
@@ -213,6 +265,8 @@ static int test_replaygain(void)
 
 int main(void)
 {
+    if (test_real_fft_perm_layout() != 0)
+        return 1;
     if (test_windows() != 0)
         return 1;
     if (test_pcm_conversions() != 0)
