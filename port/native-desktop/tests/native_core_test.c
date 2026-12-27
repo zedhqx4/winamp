@@ -121,6 +121,13 @@ static int test_pcm_conversions(void)
     if (nsutil_pcm_FloatToInt_Interleaved(pcm32, input, 32, 5) != 0 || memcmp(pcm32, expected32, sizeof(expected32)) != 0)
         return fail("float to signed 32-bit PCM");
 
+    const float small_samples[] = {-0.001f, 0.0f, 0.001f};
+    uint8_t small_pcm[3] = {0};
+    const uint8_t small_expected[] = {128, 128, 128};
+    if (nsutil_pcm_FloatToInt_Interleaved(small_pcm, small_samples, 8, 3) != 0
+        || memcmp(small_pcm, small_expected, sizeof(small_expected)) != 0)
+        return fail("unsigned 8-bit conversion truncates before adding the midpoint");
+
     float round_trip[5] = {0};
     if (nsutil_pcm_IntToFloat_Interleaved(round_trip, pcm24, 24, 5) != 0)
         return fail("packed 24-bit PCM to float");
