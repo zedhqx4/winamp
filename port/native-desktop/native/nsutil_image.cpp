@@ -17,7 +17,9 @@ int valid_image(const void *destination, size_t destination_stride, const void *
         || width > std::numeric_limits<size_t>::max() / source_pixel_size)
         return -1;
     if (destination_stride < static_cast<size_t>(width) * destination_pixel_size
-        || source_stride < static_cast<size_t>(width) * source_pixel_size)
+        || source_stride < static_cast<size_t>(width) * source_pixel_size
+        || destination_stride > std::numeric_limits<size_t>::max() / height
+        || source_stride > std::numeric_limits<size_t>::max() / height)
         return -1;
     return 0;
 }
@@ -62,10 +64,10 @@ int palette_rgb32(uint32_t *destination_image, size_t destination_stride, const 
         return -1;
     for (uint32_t y = 0; y < height; ++y) {
         const uint32_t source_y = flip_vertical ? (height - 1 - y) : y;
-        auto *dst = reinterpret_cast<uint32_t *>(destination + static_cast<size_t>(y) * destination_stride);
+        uint8_t *dst = destination + static_cast<size_t>(y) * destination_stride;
         const uint8_t *src = source_image + static_cast<size_t>(source_y) * source_stride;
         for (uint32_t x = 0; x < width; ++x)
-            std::memcpy(dst + x, palette + src[x], sizeof(uint32_t));
+            std::memcpy(dst + static_cast<size_t>(x) * sizeof(uint32_t), palette + src[x], sizeof(uint32_t));
     }
     return 0;
 }
