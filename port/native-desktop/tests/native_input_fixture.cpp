@@ -49,7 +49,7 @@ In_Module module = {};
 void initialize_module() {
     module.version = IN_VER;
     module.description = const_cast<char *>("Winamp native input ABI test module");
-    module.FileExtensions = const_cast<char *>("fixture\\0Native test audio\\0");
+    module.FileExtensions = const_cast<char *>("fixture\0Native test audio\0");
     module.is_seekable = 1;
     module.UsesOutputPlug = IN_MODULE_FLAG_USES_OUTPUT_PLUGIN;
     module.Config = nullptr;
