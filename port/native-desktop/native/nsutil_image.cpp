@@ -155,7 +155,9 @@ int nsutil_image_FillRectAlpha_RGB32(uint32_t *destination_image, size_t destina
             uint8_t *pixel = row + static_cast<size_t>(x) * 4;
             for (int channel = 0; channel < 3; ++channel) {
                 const unsigned background = pixel[channel];
-                pixel[channel] = static_cast<uint8_t>((background * inverse + source[channel] * opacity) / 255u);
+                const unsigned premultiplied_background = (background * inverse + 127u) / 255u;
+                const unsigned premultiplied_source = (source[channel] * opacity) / 255u;
+                pixel[channel] = static_cast<uint8_t>(std::min(255u, premultiplied_background + premultiplied_source));
             }
         }
     }
