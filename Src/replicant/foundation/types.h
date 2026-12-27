@@ -9,8 +9,10 @@
 #include "osx-x86/types.h"
 #elif defined(__ANDROID__)
 #include "android-arm/types.h"
-#elif defined(__linux__) && defined(__x86_64)
+#elif defined(__linux__) && (defined(__x86_64__) || defined(__x86_64))
 #include "linux-amd64/types.h"
+#elif defined(__linux__) && defined(__aarch64__)
+#include "linux-arm64/types.h"
 #else
 #error port me!
 #endif
