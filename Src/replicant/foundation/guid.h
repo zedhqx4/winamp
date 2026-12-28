@@ -6,7 +6,7 @@
 
 #if !defined(_WIN32)
 #ifdef __cplusplus
-#if !defined(GUID_EQUALS_DEFINED) || !defined(_SYS_GUID_OPERATOR_EQ_)
+#if !defined(GUID_EQUALS_DEFINED) && !defined(_SYS_GUID_OPERATOR_EQ_)
 #define GUID_EQUALS_DEFINED
 #include <memory.h>
 #include <string.h>
