@@ -10,16 +10,27 @@ constexpr double kPi = 3.141592653589793238462643383279502884;
 double bessel_i0_small(double value)
 {
     const double y = (value / 3.75) * (value / 3.75);
-    return 1.0 + y * (3.5156229 + y * (3.0899424 + y * (1.2067492
-        + y * (0.2659732 + y * (0.0360768 + y * 0.0045813))));
+    double polynomial = 0.0045813;
+    polynomial = 0.0360768 + y * polynomial;
+    polynomial = 0.2659732 + y * polynomial;
+    polynomial = 1.2067492 + y * polynomial;
+    polynomial = 3.0899424 + y * polynomial;
+    polynomial = 3.5156229 + y * polynomial;
+    return 1.0 + y * polynomial;
 }
 
 double bessel_i0_large_factor(double value)
 {
     const double y = 3.75 / value;
-    return 0.39894228 + y * (0.01328592 + y * (0.00225319
-        + y * (-0.00157565 + y * (0.00916281 + y * (-0.02057706
-        + y * (0.02635537 + y * (-0.01647633 + y * 0.00392377))))));
+    double polynomial = 0.00392377;
+    polynomial = -0.01647633 + y * polynomial;
+    polynomial = 0.02635537 + y * polynomial;
+    polynomial = -0.02057706 + y * polynomial;
+    polynomial = 0.00916281 + y * polynomial;
+    polynomial = -0.00157565 + y * polynomial;
+    polynomial = 0.00225319 + y * polynomial;
+    polynomial = 0.01328592 + y * polynomial;
+    return 0.39894228 + y * polynomial;
 }
 
 double bessel_i0_ratio(double value, double denominator_argument)
