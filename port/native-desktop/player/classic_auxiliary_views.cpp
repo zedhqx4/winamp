@@ -7,6 +7,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPaintEvent>
+#include <QPolygonF>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -214,7 +215,6 @@ void ClassicPlaylistView::setSelectedRow(int row)
 {
     if (!m_host || row < 0 || row >= m_host->playlistRowCount()) return;
     m_selectedRow = row;
-    m_host->playlistSetCurrentRow(row);
     ensureCurrentVisible();
     update();
 }
@@ -270,21 +270,22 @@ void ClassicPlaylistView::paintEvent(QPaintEvent *)
     drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 150, bottomY, 150, 38), src(126, 72, 150, 38));
 
     // Toolbar buttons are vertically stacked states from pledit.bmp.
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 84, 22, 18), src(0, 111, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 66, 22, 18), src(0, 130, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 48, 22, 18), src(0, 149, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 66, 22, 18), src(0, 111, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 48, 22, 18), src(0, 130, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(14, h - 30, 22, 18), src(0, 149, 22, 18));
     drawImage(p, QStringLiteral("pledit.bmp"), QRect(43, h - 84, 22, 18), src(54, 168, 22, 18));
     drawImage(p, QStringLiteral("pledit.bmp"), QRect(43, h - 66, 22, 18), src(54, 111, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(43, h - 48, 22, 18), src(54, 149, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 84, 22, 18), src(104, 111, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 66, 22, 18), src(104, 130, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 48, 22, 18), src(104, 149, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 84, 22, 18), src(154, 111, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 66, 22, 18), src(154, 130, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 48, 22, 18), src(154, 149, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 84, 22, 18), src(204, 111, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 66, 22, 18), src(204, 130, 22, 18));
-    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 48, 22, 18), src(204, 149, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(43, h - 48, 22, 18), src(54, 130, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(43, h - 30, 22, 18), src(54, 149, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 66, 22, 18), src(104, 111, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 48, 22, 18), src(104, 130, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(72, h - 30, 22, 18), src(104, 149, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 66, 22, 18), src(154, 111, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 48, 22, 18), src(154, 130, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(101, h - 30, 22, 18), src(154, 149, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 66, 22, 18), src(204, 111, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 48, 22, 18), src(204, 130, 22, 18));
+    drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 44, h - 30, 22, 18), src(204, 149, 22, 18));
     drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 11, 3, 9, 9), src(167, 3, 9, 9));
     drawImage(p, QStringLiteral("pledit.bmp"), QRect(w - 20, 3, 9, 9), src(158, 3, 9, 9));
 
@@ -323,7 +324,7 @@ void ClassicPlaylistView::paintEvent(QPaintEvent *)
         statusFont.setPixelSize(7);
         p.setFont(statusFont);
         p.drawText(QRect(w - 146, h - 15, 122, 8), Qt::AlignLeft | Qt::AlignVCenter,
-                   QStringLiteral("%1 / %2   %3").arg(count).arg(count == 1 ? QStringLiteral("track") : QStringLiteral("tracks"), duration));
+                   QStringLiteral("%1 / %2   %3").arg(count).arg(count == 1 ? QStringLiteral("track") : QStringLiteral("tracks")).arg(duration));
     }
 
     // Original vertical scrollbar track + 18-pixel thumb.
@@ -352,7 +353,7 @@ void ClassicPlaylistView::mousePressEvent(QMouseEvent *event)
 
     if (point.y() >= height() - 84 && point.y() < height() - 30) {
         if (point.x() >= 14 && point.x() < 36 && m_addFiles) m_addFiles();
-        else if (point.x() >= 43 && point.x() < 65 && m_removeRow && m_selectedRow >= 0) m_removeRow(m_selectedRow);
+        else if (point.x() >= 43 && point.x() < 65 && m_removeRow && m_selectedRow >= 0) { m_removeRow(m_selectedRow); m_selectedRow = -1; }
         event->accept(); return;
     }
     const int row = rowAt(point);
