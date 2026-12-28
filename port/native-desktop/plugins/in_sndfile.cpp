@@ -440,8 +440,6 @@ extern "C" WINAMP_PLUGIN_EXPORT int WINAMP_PLUGIN_CALL winampNativeGetMetadataV1
     else if (!std::strcmp(field, "copyright")) field_id = SF_STR_COPYRIGHT;
     else if (!std::strcmp(field, "software")) field_id = SF_STR_SOFTWARE;
     else if (!std::strcmp(field, "license")) field_id = SF_STR_LICENSE;
-    else if (!std::strcmp(field, "composer")) field_id = SF_STR_COMPOSER;
-    else if (!std::strcmp(field, "performer")) field_id = SF_STR_PERFORMER;
     else return 0;
 
     SF_INFO info = {};
