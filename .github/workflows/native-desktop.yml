@@ -12,6 +12,7 @@ on:
       - 'Src/Winamp/IN2.H'
       - 'Src/Winamp/DSP.H'
       - 'Src/Winamp/GEN.H'
+      - 'Src/Winamp/buildtype.h'
       - 'Src/replicant/foundation/**'
       - 'Src/Wasabi/bfc/platform/**'
       - '.github/workflows/native-desktop.yml'
