@@ -3,6 +3,7 @@
 #include "native_module.h"
 #include "native_plugin_host.h"
 #include "classic_skin_view.h"
+#include "classic_auxiliary_views.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -24,6 +25,9 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
 #include <climits>
 #include <memory>
 #include <vector>
@@ -44,12 +48,18 @@ public:
         setWindowTitle(QStringLiteral("Winamp"));
         setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
         setAttribute(Qt::WA_TranslucentBackground, true);
+        for (auto &band : m_eqBands)
+            band.store(31, std::memory_order_relaxed);
         m_refreshTimer.setInterval(40);
         connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
             if (QWidget *view = m_skin.widget())
                 view->update();
             if (m_classicView)
                 m_classicView->update();
+            if (m_equalizerView)
+                m_equalizerView->update();
+            if (m_playlistView)
+                m_playlistView->update();
         });
     }
 
@@ -78,8 +88,8 @@ public:
         m_input->SAVSADeInit = &WinampNativePlayer::visualDeinitCallback;
         m_input->SAAddPCMData = &WinampNativePlayer::saPcmCallback;
         m_input->VSAAddPCMData = &WinampNativePlayer::vsaPcmCallback;
-        m_input->dsp_isactive = nullptr;
-        m_input->dsp_dosamples = nullptr;
+        m_input->dsp_isactive = &WinampNativePlayer::dspIsActiveCallback;
+        m_input->dsp_dosamples = &WinampNativePlayer::dspSamplesCallback;
 
         const winamp_native_host_callbacks_v1 callbacks = {
             sizeof(winamp_native_host_callbacks_v1),
@@ -135,20 +145,48 @@ public:
     {
         if (action.compare(QStringLiteral("PAN"), Qt::CaseInsensitive) == 0)
             return (static_cast<double>(m_pan) + 128.0) / 256.0;
+        if (action.compare(QStringLiteral("EQ_ENABLE"), Qt::CaseInsensitive) == 0)
+            return m_eqEnabled.load(std::memory_order_relaxed) ? 1.0 : 0.0;
         return qtWasabi::Host::sliderPosition(action);
+    }
+
+    double sliderPosition(const QString &action, const QString &param) const override
+    {
+        if (action.compare(QStringLiteral("EQ_BAND"), Qt::CaseInsensitive) == 0) {
+            const int band = eqBandIndex(param);
+            if (band >= 0)
+                return static_cast<double>(m_eqBands[static_cast<size_t>(band)].load(std::memory_order_relaxed)) / 64.0;
+        }
+        return sliderPosition(action);
     }
 
     void setSliderPosition(const QString &action, double value) override
     {
         if (action.compare(QStringLiteral("PAN"), Qt::CaseInsensitive) == 0) {
             m_pan = std::clamp(static_cast<int>(std::lround(value * 256.0 - 128.0)), -128, 128);
-            if (m_output)
-                m_output->SetPan(m_pan);
-            if (m_classicView)
-                m_classicView->update();
+            if (m_output) m_output->SetPan(m_pan);
+            if (m_classicView) m_classicView->update();
+            return;
+        }
+        if (action.compare(QStringLiteral("EQ_ENABLE"), Qt::CaseInsensitive) == 0) {
+            m_eqEnabled.store(value >= 0.5, std::memory_order_relaxed);
+            resetEqState();
             return;
         }
         qtWasabi::Host::setSliderPosition(action, value);
+    }
+
+    void setSliderPosition(const QString &action, double value, const QString &param) override
+    {
+        if (action.compare(QStringLiteral("EQ_BAND"), Qt::CaseInsensitive) == 0) {
+            const int band = eqBandIndex(param);
+            if (band >= 0) {
+                m_eqBands[static_cast<size_t>(band)].store(std::clamp(static_cast<int>(std::lround(value * 64.0)), 0, 64), std::memory_order_relaxed);
+                if (m_equalizerView) m_equalizerView->update();
+                return;
+            }
+        }
+        setSliderPosition(action, value);
     }
 
     bool addTrack(const QString &path)
@@ -187,6 +225,7 @@ public:
             return false;
         if (m_isPlaying || m_isPaused)
             m_input->Stop();
+        resetEqState();
         const QByteArray encoded = QFile::encodeName(m_playlist[static_cast<size_t>(row)].path);
         if (m_input->Play(encoded.constData()) != 0)
             return false;
@@ -329,8 +368,57 @@ public:
         return QUrl::fromLocalFile(path);
     }
 
-    void showEqualizer() { /* The native EQ window is the next classic window to port. */ }
-    void showPlaylist() { /* The native playlist editor is the next classic window to port. */ }
+    void showEqualizer()
+    {
+        if (!m_classicView) return;
+        if (!m_equalizerView) {
+            m_equalizerView = new ClassicEqualizerView(this, m_classicView->skinBitmaps(),
+                [this](bool enabled) {
+                    m_eqEnabled.store(enabled, std::memory_order_relaxed);
+                    resetEqState();
+                }, this);
+            m_equalizerView->setAttribute(Qt::WA_DeleteOnClose, true);
+        }
+        m_equalizerView->show();
+        m_equalizerView->raise();
+        m_equalizerView->activateWindow();
+    }
+
+    void showPlaylist()
+    {
+        if (!m_classicView) return;
+        if (!m_playlistView) {
+            m_playlistView = new ClassicPlaylistView(this, m_classicView->skinBitmaps(),
+                [this] {
+                    const QStringList files = QFileDialog::getOpenFileNames(this, QStringLiteral("Add files to playlist"),
+                        QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
+                        QStringLiteral("Audio files (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf);;All files (*)"));
+                    addTracks(files);
+                    if (m_playlistView) m_playlistView->update();
+                },
+                [this](int row) { removePlaylistRow(row); }, this);
+            m_playlistView->setAttribute(Qt::WA_DeleteOnClose, true);
+        }
+        m_playlistView->show();
+        m_playlistView->raise();
+        m_playlistView->activateWindow();
+    }
+
+    void removePlaylistRow(int row)
+    {
+        if (row < 0 || row >= static_cast<int>(m_playlist.size())) return;
+        if (row == m_currentRow && (m_isPlaying || m_isPaused)) stop();
+        m_playlist.erase(m_playlist.begin() + row);
+        if (m_currentRow > row) --m_currentRow;
+        if (m_currentRow >= static_cast<int>(m_playlist.size())) m_currentRow = static_cast<int>(m_playlist.size()) - 1;
+        if (row == m_currentRow || m_playlist.empty()) {
+            m_currentTitle.clear();
+            m_currentPath.clear();
+            m_durationMs = 0;
+        }
+        if (m_playlistView) m_playlistView->update();
+        if (m_classicView) m_classicView->update();
+    }
 
     bool close() override { QMainWindow::close(); return true; }
     bool minimize() override { showMinimized(); return true; }
@@ -365,6 +453,83 @@ private:
     using SetHostCallbacks = int (WINAMP_PLUGIN_CALL *)(const winamp_native_host_callbacks_v1 *);
 
     static WinampNativePlayer *s_callbackTarget;
+
+    struct BiquadCoefficients { double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0; };
+    struct BiquadState { double z1 = 0.0, z2 = 0.0; };
+
+    static int eqBandIndex(const QString &param)
+    {
+        if (param.compare(QStringLiteral("preamp"), Qt::CaseInsensitive) == 0) return 0;
+        bool ok = false;
+        const int band = param.toInt(&ok);
+        return ok && band >= 1 && band <= 10 ? band : -1;
+    }
+
+    void resetEqState()
+    {
+        for (auto &band : m_eqState)
+            for (auto &channel : band) channel = {};
+    }
+
+    static int WINAMP_PLUGIN_CALL dspIsActiveCallback()
+    {
+        return s_callbackTarget && s_callbackTarget->m_eqEnabled.load(std::memory_order_relaxed) ? 1 : 0;
+    }
+
+    static int WINAMP_PLUGIN_CALL dspSamplesCallback(short int *samples, int frames, int bits, int channels, int sampleRate)
+    {
+        if (!s_callbackTarget) return frames;
+        return s_callbackTarget->processEq(samples, frames, bits, channels, sampleRate);
+    }
+
+    int processEq(short int *samples, int frames, int bits, int channels, int sampleRate)
+    {
+        if (!samples || frames <= 0 || bits != 16 || channels <= 0 || channels > 8 || sampleRate <= 0)
+            return frames;
+
+        static constexpr double frequencies[10] = {60.0, 170.0, 310.0, 600.0, 1000.0, 3000.0, 6000.0, 12000.0, 14000.0, 16000.0};
+        std::array<BiquadCoefficients, 10> coefficients = {};
+        const int preampValue = m_eqBands[0].load(std::memory_order_relaxed);
+        const double preampDb = (31.0 - preampValue) * (12.0 / 31.0);
+        const double preampGain = std::pow(10.0, preampDb / 20.0);
+
+        for (int band = 0; band < 10; ++band) {
+            const double frequency = frequencies[band];
+            if (frequency >= sampleRate * 0.48) continue;
+            const int value = m_eqBands[static_cast<size_t>(band + 1)].load(std::memory_order_relaxed);
+            const double gainDb = (31.0 - value) * (12.0 / 31.0);
+            const double amplitude = std::pow(10.0, gainDb / 40.0);
+            const double omega = 2.0 * 3.14159265358979323846 * frequency / sampleRate;
+            const double cosine = std::cos(omega);
+            const double alpha = std::sin(omega) / 2.0;
+            const double a0 = 1.0 + alpha / amplitude;
+            BiquadCoefficients &c = coefficients[static_cast<size_t>(band)];
+            c.b0 = (1.0 + alpha * amplitude) / a0;
+            c.b1 = (-2.0 * cosine) / a0;
+            c.b2 = (1.0 - alpha * amplitude) / a0;
+            c.a1 = (-2.0 * cosine) / a0;
+            c.a2 = (1.0 - alpha / amplitude) / a0;
+        }
+
+        for (int frame = 0; frame < frames; ++frame) {
+            for (int channel = 0; channel < channels; ++channel) {
+                const size_t index = static_cast<size_t>(frame) * static_cast<size_t>(channels) + static_cast<size_t>(channel);
+                double sample = static_cast<double>(samples[index]) * preampGain;
+                for (int band = 0; band < 10; ++band) {
+                    const BiquadCoefficients &c = coefficients[static_cast<size_t>(band)];
+                    if (c.b0 == 1.0 && c.b1 == 0.0 && c.b2 == 0.0 && c.a1 == 0.0 && c.a2 == 0.0)
+                        continue;
+                    BiquadState &state = m_eqState[static_cast<size_t>(band)][static_cast<size_t>(channel)];
+                    const double output = c.b0 * sample + state.z1;
+                    state.z1 = c.b1 * sample - c.a1 * output + state.z2;
+                    state.z2 = c.b2 * sample - c.a2 * output;
+                    sample = output;
+                }
+                samples[index] = static_cast<short int>(std::clamp(sample, -32768.0, 32767.0));
+            }
+        }
+        return frames;
+    }
 
     static void WINAMP_PLUGIN_CALL inputEofCallback(void *context)
     {
@@ -467,6 +632,8 @@ private:
 
     qtWasabi::Skin m_skin;
     QPointer<ClassicSkinView> m_classicView;
+    QPointer<ClassicEqualizerView> m_equalizerView;
+    QPointer<ClassicPlaylistView> m_playlistView;
     QTimer m_refreshTimer;
     winamp_native_module *m_inputHandle = nullptr;
     winamp_native_module *m_outputHandle = nullptr;
@@ -481,6 +648,9 @@ private:
     bool m_isPaused = false;
     int m_volume = 100;
     int m_pan = 0;
+    std::atomic<bool> m_eqEnabled{false};
+    std::array<std::atomic<int>, 11> m_eqBands{};
+    std::array<std::array<BiquadState, 8>, 10> m_eqState{};
     int m_bitrate = 0;
     int m_sampleRate = 0;
     int m_channels = 0;
