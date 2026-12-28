@@ -5,6 +5,7 @@
 #include "classic_skin_view.h"
 #include "classic_auxiliary_views.h"
 #include "native_media_library.h"
+#include "native_visualization.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -84,6 +85,7 @@ public:
         loadPreferences();
         m_refreshTimer.setInterval(40);
         connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
+            m_visualization.refresh();
             if (QWidget *view = m_skin.widget())
                 view->update();
             if (m_classicView)
@@ -366,6 +368,13 @@ public:
     bool isPaused() const override { return m_isPaused; }
     QString songTitle() const override { return m_currentTitle; }
     QString songFilename() const override { return m_currentPath; }
+    double audioLevel() const override { return m_visualization.audioLevel(); }
+    const float *spectrumData() const override { return m_visualization.spectrumData(); }
+    const float *peakData() const override { return m_visualization.peakData(); }
+    const float *oscData() const override { return m_visualization.oscData(); }
+    float vuLeft() const override { return m_visualization.vuLeft(); }
+    float vuRight() const override { return m_visualization.vuRight(); }
+    bool peaksVisible() const override { return true; }
 
     QString playItemMetaData(const QString &field) const override
     {
@@ -1251,8 +1260,16 @@ private:
     }
 
     static void WINAMP_PLUGIN_CALL visualInitCallback(int, int) {}
-    static void WINAMP_PLUGIN_CALL visualDeinitCallback() {}
-    static void WINAMP_PLUGIN_CALL saPcmCallback(void *, int, int, int) {}
+    static void WINAMP_PLUGIN_CALL visualDeinitCallback()
+    {
+        if (s_callbackTarget)
+            s_callbackTarget->m_visualization.clear();
+    }
+    static void WINAMP_PLUGIN_CALL saPcmCallback(void *pcm, int channels, int bits, int)
+    {
+        if (s_callbackTarget)
+            s_callbackTarget->m_visualization.submitPcm(pcm, channels, bits);
+    }
     static void WINAMP_PLUGIN_CALL vsaPcmCallback(void *, int, int, int) {}
 
     QString defaultClassicSkinDirectory() const
@@ -1353,6 +1370,7 @@ private:
     SetHostCallbacks m_setHostCallbacks = nullptr;
     GetMetadata m_getMetadata = nullptr;
     NativeMediaLibrary m_library;
+    NativeVisualization m_visualization;
     QStringList m_libraryRoots;
     QHash<QString, PlayStat> m_playStats;
     int m_libraryIndexedCount = 0;

@@ -169,6 +169,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
 
         add_executable(winamp_native_player
             player/main.cpp
+            player/native_visualization.cpp
+            player/native_visualization.h
             player/classic_skin_view.cpp
             player/classic_skin_view.h
             player/classic_auxiliary_views.cpp
@@ -242,6 +244,14 @@ if(BUILD_TESTING)
             COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player>
         )
     endif()
+    add_executable(winamp_native_visualization_test
+        tests/native_visualization_test.cpp
+        player/native_visualization.cpp
+    )
+    target_include_directories(winamp_native_visualization_test PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/player"
+    )
+    add_test(NAME native_visualization_fft_vu COMMAND winamp_native_visualization_test)
     add_executable(winamp_native_plugin_headers_smoke
         tests/plugin_headers_smoke.c
     )

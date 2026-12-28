@@ -101,8 +101,8 @@ void NativeVisualization::decay()
 {
     for (float &value : m_state.spectrum)
         value *= 0.78f;
-    for (float &value : m_state.peaks)
-        value = std::max(m_state.spectrum[static_cast<size_t>(&value - m_state.peaks.data())], value * 0.94f);
+    for (size_t i = 0; i < m_state.peaks.size(); ++i)
+        m_state.peaks[i] = std::max(m_state.spectrum[i], m_state.peaks[i] * 0.94f);
     m_state.vuLeft *= 0.88f;
     m_state.vuRight *= 0.88f;
     m_state.audioLevel = std::max(m_state.vuLeft, m_state.vuRight);
