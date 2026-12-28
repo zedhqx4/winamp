@@ -422,6 +422,39 @@ extern "C" WINAMP_PLUGIN_EXPORT In_Module *WINAMP_PLUGIN_CALL winampGetInModule2
     return &input_module;
 }
 
+extern "C" WINAMP_PLUGIN_EXPORT int WINAMP_PLUGIN_CALL winampNativeGetMetadataV1(
+    const char *filename, const char *field, char *destination, size_t capacity)
+{
+    if (!filename || !*filename || !field || !*field || !destination || capacity == 0)
+        return -1;
+    destination[0] = '\0';
+
+    int field_id = 0;
+    if (!std::strcmp(field, "title")) field_id = SF_STR_TITLE;
+    else if (!std::strcmp(field, "artist")) field_id = SF_STR_ARTIST;
+    else if (!std::strcmp(field, "album")) field_id = SF_STR_ALBUM;
+    else if (!std::strcmp(field, "genre")) field_id = SF_STR_GENRE;
+    else if (!std::strcmp(field, "date") || !std::strcmp(field, "year")) field_id = SF_STR_DATE;
+    else if (!std::strcmp(field, "track") || !std::strcmp(field, "tracknumber")) field_id = SF_STR_TRACKNUMBER;
+    else if (!std::strcmp(field, "comment")) field_id = SF_STR_COMMENT;
+    else if (!std::strcmp(field, "copyright")) field_id = SF_STR_COPYRIGHT;
+    else if (!std::strcmp(field, "software")) field_id = SF_STR_SOFTWARE;
+    else if (!std::strcmp(field, "license")) field_id = SF_STR_LICENSE;
+    else if (!std::strcmp(field, "composer")) field_id = SF_STR_COMPOSER;
+    else if (!std::strcmp(field, "performer")) field_id = SF_STR_PERFORMER;
+    else return 0;
+
+    SF_INFO info = {};
+    SNDFILE *file = sf_open(filename, SFM_READ, &info);
+    if (!file)
+        return -1;
+    const char *value = sf_get_string(file, field_id);
+    if (value && *value)
+        std::snprintf(destination, capacity, "%s", value);
+    sf_close(file);
+    return destination[0] ? 1 : 0;
+}
+
 extern "C" WINAMP_PLUGIN_EXPORT int WINAMP_PLUGIN_CALL winampNativeSetHostCallbacksV1(
     const winamp_native_host_callbacks_v1 *callbacks)
 {
