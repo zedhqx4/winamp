@@ -1278,6 +1278,7 @@ private:
         if (!env.isEmpty()) dirs.append(env);
         const QString appDir = QCoreApplication::applicationDirPath();
         dirs << appDir
+             << QDir(appDir).absoluteFilePath(QStringLiteral("../Frameworks/winamp/plugins"))
              << QDir(appDir).absoluteFilePath(QStringLiteral("../lib/winamp/plugins"))
              << QDir(appDir).absoluteFilePath(QStringLiteral("../lib64/winamp/plugins"));
         dirs.removeDuplicates();

@@ -15,6 +15,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(GNUInstallDirs)
+if(APPLE)
+    # Keep the macOS application and its native shared libraries together.
+    set(CMAKE_INSTALL_LIBDIR "Winamp.app/Contents/Frameworks" CACHE STRING "macOS bundle framework directory" FORCE)
+endif()
 include(CTest)
 
 get_filename_component(WINAMP_SOURCE_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
@@ -205,6 +209,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
         )
         if(APPLE)
             set_target_properties(winamp_native_player PROPERTIES
+                INSTALL_RPATH "@executable_path/../Frameworks"
                 MACOSX_BUNDLE TRUE
                 OUTPUT_NAME "Winamp"
                 MACOSX_BUNDLE_BUNDLE_NAME "Winamp"
