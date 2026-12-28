@@ -416,6 +416,7 @@ public:
     {
         const int count = static_cast<int>(m_playlist.size());
         if (count == 0) return;
+        if (m_currentRow < 0) { playRow(0); return; }
         int nextRow = m_currentRow + 1;
         if (m_shuffle && count > 1) {
             nextRow = QRandomGenerator::global()->bounded(count - 1);
@@ -431,6 +432,7 @@ public:
     {
         const int count = static_cast<int>(m_playlist.size());
         if (count == 0) return;
+        if (m_currentRow < 0) { playRow(0); return; }
         if (positionMs() > 3000) { seekMs(0); return; }
         int previousRow = m_currentRow - 1;
         if (m_shuffle && count > 1) {
@@ -1220,9 +1222,7 @@ private:
         QMetaObject::invokeMethod(self, [self] {
             self->m_isPlaying = false;
             self->m_isPaused = false;
-            if (self->m_repeat) { self->playRow(self->m_currentRow); return; }
-            if (self->m_shuffle || self->m_currentRow + 1 < static_cast<int>(self->m_playlist.size()))
-                self->next();
+            self->next();
             if (QWidget *view = self->m_skin.widget()) view->update();
         }, Qt::QueuedConnection);
     }
