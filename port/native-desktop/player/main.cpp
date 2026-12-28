@@ -13,6 +13,12 @@
 #include <QDir>
 #include <QShortcut>
 #include <QSettings>
+#include <QSaveFile>
+#include <QTextStream>
+#include <QStringConverter>
+#include <QRegularExpression>
+#include <QXmlStreamReader>
+#include <QMap>
 #include <QKeySequence>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -487,6 +493,7 @@ public:
         bind(Qt::Key_B, [this] { next(); });
         bind(Qt::Key_Space, [this] { pause(); });
         bind(Qt::CTRL | Qt::Key_O, [this] { pickFile(this); });
+        bind(Qt::CTRL | Qt::Key_S, [this] { savePlaylistDialog(); });
         bind(Qt::Key_Left, [this] { seekMs(std::max<qint64>(0, positionMs() - 5000)); });
         bind(Qt::Key_Right, [this] { seekMs(std::min(durationMs(), positionMs() + 5000)); });
         bind(Qt::Key_Up, [this] { setVolume(std::min(100, m_volume + 2)); });
@@ -561,7 +568,10 @@ public:
                     addTracks(files);
                     if (m_playlistView) m_playlistView->update();
                 },
-                [this](int row) { removePlaylistRow(row); }, this);
+                [this](int row) { removePlaylistRow(row); },
+                [this] { loadPlaylistDialog(); },
+                [this] { savePlaylistDialog(); },
+                [this] { clearPlaylist(); }, this);
             m_playlistView->setAttribute(Qt::WA_DeleteOnClose, true);
         }
         m_playlistView->show();
@@ -569,6 +579,146 @@ public:
         m_playlistView->activateWindow();
     }
 
+    bool isPlaylistFile(const QString &path) const
+    {
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        return suffix == QStringLiteral("m3u") || suffix == QStringLiteral("m3u8")
+            || suffix == QStringLiteral("pls") || suffix == QStringLiteral("asx");
+    }
+
+    bool appendPlaylistEntry(const QString &baseDirectory, const QString &entry, const QString &title = {})
+    {
+        QString value = entry.trimmed();
+        if (value.isEmpty() || value.startsWith(QLatin1Char('#')))
+            return false;
+        const QUrl url(value);
+        QString resolved;
+        if (url.isValid() && !url.scheme().isEmpty()) {
+            if (!url.isLocalFile()) return false;
+            resolved = url.toLocalFile();
+        } else {
+            resolved = QDir::isAbsolutePath(value) ? value : QDir(baseDirectory).absoluteFilePath(value);
+        }
+        const int oldCount = static_cast<int>(m_playlist.size());
+        if (!addTrack(resolved) || static_cast<int>(m_playlist.size()) == oldCount)
+            return false;
+        if (!title.trimmed().isEmpty()) {
+            Track &track = m_playlist.back();
+            track.title = title.trimmed();
+            track.metadata.insert(QStringLiteral("title"), track.title);
+        }
+        return true;
+    }
+
+    bool loadPlaylistFile(const QString &path)
+    {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+            return false;
+        const QString suffix = QFileInfo(path).suffix().toLower();
+        const QString baseDirectory = QFileInfo(path).absolutePath();
+        bool added = false;
+
+        if (suffix == QStringLiteral("m3u") || suffix == QStringLiteral("m3u8")) {
+            QTextStream stream(&file);
+            stream.setEncoding(QStringConverter::Utf8);
+            QString pendingTitle;
+            while (!stream.atEnd()) {
+                const QString line = stream.readLine().trimmed();
+                if (line.startsWith(QStringLiteral("#EXTINF:"))) {
+                    const qsizetype comma = line.indexOf(QLatin1Char(','));
+                    pendingTitle = comma >= 0 ? line.mid(comma + 1).trimmed() : QString();
+                } else if (!line.isEmpty() && !line.startsWith(QLatin1Char('#'))) {
+                    added = appendPlaylistEntry(baseDirectory, line, pendingTitle) || added;
+                    pendingTitle.clear();
+                }
+            }
+        } else if (suffix == QStringLiteral("pls")) {
+            QMap<int, QString> files;
+            QMap<int, QString> titles;
+            QTextStream stream(&file);
+            stream.setEncoding(QStringConverter::Utf8);
+            const QRegularExpression fileExpression(QStringLiteral("^File([0-9]+)=(.*)$"), QRegularExpression::CaseInsensitiveOption);
+            const QRegularExpression titleExpression(QStringLiteral("^Title([0-9]+)=(.*)$"), QRegularExpression::CaseInsensitiveOption);
+            while (!stream.atEnd()) {
+                const QString line = stream.readLine().trimmed();
+                auto match = fileExpression.match(line);
+                if (match.hasMatch()) { files.insert(match.captured(1).toInt(), match.captured(2)); continue; }
+                match = titleExpression.match(line);
+                if (match.hasMatch()) titles.insert(match.captured(1).toInt(), match.captured(2));
+            }
+            for (auto it = files.cbegin(); it != files.cend(); ++it)
+                added = appendPlaylistEntry(baseDirectory, it.value(), titles.value(it.key())) || added;
+        } else if (suffix == QStringLiteral("asx")) {
+            QXmlStreamReader xml(&file);
+            while (!xml.atEnd()) {
+                xml.readNext();
+                if (xml.isStartElement() && xml.name().compare(QLatin1String("ref"), Qt::CaseInsensitive) == 0) {
+                    const QString href = xml.attributes().value(QLatin1String("href")).toString();
+                    if (!href.isEmpty()) added = appendPlaylistEntry(baseDirectory, href) || added;
+                }
+            }
+            if (xml.hasError()) return false;
+        }
+
+        if (added) {
+            if (m_playlistView) m_playlistView->update();
+            if (m_classicView) m_classicView->update();
+        }
+        return added;
+    }
+
+    void loadPlaylistDialog()
+    {
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Load Winamp playlist"),
+            QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
+            QStringLiteral("Playlists (*.m3u *.m3u8 *.pls *.asx);;All files (*)"));
+        if (!path.isEmpty() && !loadPlaylistFile(path))
+            QMessageBox::warning(this, QStringLiteral("Playlist load failed"), QStringLiteral("No playable local entries were found in the playlist."));
+    }
+
+    void savePlaylistFile(const QString &path)
+    {
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            QMessageBox::warning(this, QStringLiteral("Playlist save failed"), file.errorString());
+            return;
+        }
+        QTextStream stream(&file);
+        stream.setEncoding(QStringConverter::Utf8);
+        stream << "#EXTM3U\n";
+        for (const Track &track : m_playlist) {
+            const QString title = track.title.isEmpty() ? QFileInfo(track.path).fileName() : track.title;
+            const qint64 seconds = track.durationMs >= 0 ? track.durationMs / 1000 : -1;
+            stream << "#EXTINF:" << seconds << "," << title << "\n";
+            stream << QDir::toNativeSeparators(track.path) << "\n";
+        }
+        stream.flush();
+        if (stream.status() != QTextStream::Ok || !file.commit())
+            QMessageBox::warning(this, QStringLiteral("Playlist save failed"), file.errorString());
+    }
+
+    void savePlaylistDialog()
+    {
+        const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("Save Winamp playlist"),
+            QDir::home().filePath(QStringLiteral("Playlist.m3u8")),
+            QStringLiteral("UTF-8 M3U playlist (*.m3u8);;M3U playlist (*.m3u);;All files (*)"));
+        if (!path.isEmpty()) savePlaylistFile(path);
+    }
+
+    void clearPlaylist()
+    {
+        if (m_isPlaying || m_isPaused) stop();
+        m_playlist.clear();
+        m_currentRow = -1;
+        m_currentTitle.clear();
+        m_currentPath.clear();
+        m_currentMetadata.clear();
+        m_currentDuration = 0;
+        m_durationMs = 0;
+        if (m_playlistView) m_playlistView->update();
+        if (m_classicView) m_classicView->update();
+    }
     void removePlaylistRow(int row)
     {
         if (row < 0 || row >= static_cast<int>(m_playlist.size())) return;
