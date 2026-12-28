@@ -467,6 +467,8 @@ protected:
         if (m_playlistView) m_playlistView->update();
         event->acceptProposedAction();
     }
+
+public:
     void showEqualizer()
     {
         if (!m_classicView) return;
