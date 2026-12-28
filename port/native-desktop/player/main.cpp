@@ -93,7 +93,6 @@ public:
         if (!loadNativePlugins(error))
             return false;
 
-        m_output->Init();
         if (m_input->Init() != IN_INIT_SUCCESS) {
             if (error) *error = QStringLiteral("The native input plugin failed to initialize.");
             shutdown();
