@@ -9,6 +9,7 @@
 class NativeVisualization {
 public:
     static constexpr int SpectrumBands = 19;
+    static constexpr int ClassicSpectrumBands = 75;
     static constexpr int OscilloscopeSamples = 75;
     static constexpr int InputFrames = 576;
 
@@ -26,6 +27,8 @@ public:
 
     const float *spectrumData() const { return m_state.spectrum.data(); }
     const float *peakData() const { return m_state.peaks.data(); }
+    const float *classicSpectrumData() const { return m_state.classicSpectrum.data(); }
+    const float *classicPeakData() const { return m_state.classicPeaks.data(); }
     const float *oscData() const { return m_state.oscilloscope.data(); }
     float vuLeft() const { return m_state.vuLeft; }
     float vuRight() const { return m_state.vuRight; }
@@ -35,6 +38,8 @@ private:
     struct Snapshot {
         std::array<float, SpectrumBands> spectrum{};
         std::array<float, SpectrumBands> peaks{};
+        std::array<float, ClassicSpectrumBands> classicSpectrum{};
+        std::array<float, ClassicSpectrumBands> classicPeaks{};
         std::array<float, OscilloscopeSamples> oscilloscope{};
         float vuLeft = 0.0f;
         float vuRight = 0.0f;
