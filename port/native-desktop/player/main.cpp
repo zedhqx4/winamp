@@ -156,6 +156,9 @@ public:
                 return false;
             }
             view->setAuxiliaryCallbacks([this] { showEqualizer(); }, [this] { showPlaylist(); });
+            view->setVisualizationCallbacks(
+                [this] { return m_visualization.classicSpectrumData(); },
+                [this] { return m_visualization.classicPeakData(); });
             view->setPlaybackOptionCallbacks(
                 [this] { return m_shuffle; }, [this] { return m_repeat; },
                 [this] { m_shuffle = !m_shuffle; if (m_classicView) m_classicView->update(); },
@@ -178,6 +181,9 @@ public:
             view->setAuxiliaryCallbacks(
                 [this] { showEqualizer(); },
                 [this] { showPlaylist(); });
+            view->setVisualizationCallbacks(
+                [this] { return m_visualization.classicSpectrumData(); },
+                [this] { return m_visualization.classicPeakData(); });
             view->setPlaybackOptionCallbacks(
                 [this] { return m_shuffle; }, [this] { return m_repeat; },
                 [this] { m_shuffle = !m_shuffle; if (m_classicView) m_classicView->update(); },
@@ -194,11 +200,14 @@ public:
             if (error) *error = QStringLiteral("Could not load Winamp Modern skin: %1").arg(path);
             return false;
         }
-        if (QWidget *view = m_skin.widget()) {
-            m_classicView = nullptr;
-            setCentralWidget(view);
-            resize(view->sizeHint());
+        QWidget *view = m_skin.widget();
+        if (!view) {
+            if (error) *error = QStringLiteral("The Modern skin loaded without a display widget: %1").arg(path);
+            return false;
         }
+        m_classicView = nullptr;
+        setCentralWidget(view);
+        resize(view->sizeHint());
         m_lastSkinPath = path;
         setWindowTitle(m_skin.skinName().isEmpty() ? QStringLiteral("Winamp") : m_skin.skinName());
         return true;
@@ -488,7 +497,23 @@ public:
 
     QString lastSkinPath() const { return m_lastSkinPath; }
     void setSelfTestMode(bool enabled) { m_selfTestMode = enabled; }
-    bool selfTestPassed() const { return m_selfTestPassed; }
+    bool selfTestPassed() const
+    {
+        if (!m_selfTestPassed || !centralWidget())
+            return false;
+        const float *classic = m_visualization.classicSpectrumData();
+        const float *modern = m_visualization.spectrumData();
+        bool classicSignal = false;
+        bool modernSignal = false;
+        for (int i = 0; i < NativeVisualization::ClassicSpectrumBands; ++i)
+            classicSignal = classicSignal || classic[i] > 0.01f;
+        for (int i = 0; i < NativeVisualization::SpectrumBands; ++i)
+            modernSignal = modernSignal || modern[i] > 0.01f;
+        return m_visualization.audioLevel() > 0.01f
+            && m_visualization.vuLeft() > 0.01f
+            && m_visualization.vuRight() > 0.01f
+            && classicSignal && modernSignal;
+    }
 
     void loadPreferences()
     {
@@ -1235,6 +1260,7 @@ private:
             self->m_isPlaying = false;
             self->m_isPaused = false;
             if (self->m_selfTestMode) {
+                self->m_visualization.refresh();
                 self->m_selfTestPassed = true;
                 QCoreApplication::quit();
                 return;
