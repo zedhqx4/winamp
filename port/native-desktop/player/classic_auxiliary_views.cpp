@@ -5,6 +5,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QMouseEvent>
+#include <QMenu>
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPolygonF>
@@ -171,9 +172,14 @@ void ClassicEqualizerView::mouseReleaseEvent(QMouseEvent *event)
 
 ClassicPlaylistView::ClassicPlaylistView(qtWasabi::Host *host, QHash<QString, QImage> bitmaps,
                                          std::function<void()> addFiles,
-                                         std::function<void(int)> removeRow, QWidget *parent)
+                                         std::function<void(int)> removeRow,
+                                         std::function<void()> loadPlaylist,
+                                         std::function<void()> savePlaylist,
+                                         std::function<void()> clearPlaylist, QWidget *parent)
     : QWidget(parent), m_host(host), m_images(std::move(bitmaps)),
-      m_addFiles(std::move(addFiles)), m_removeRow(std::move(removeRow))
+      m_addFiles(std::move(addFiles)), m_removeRow(std::move(removeRow)),
+      m_loadPlaylist(std::move(loadPlaylist)), m_savePlaylist(std::move(savePlaylist)),
+      m_clearPlaylist(std::move(clearPlaylist))
 {
     setWindowFlags(Qt::Tool | Qt::FramelessWindowHint);
     setAttribute(Qt::WA_OpaquePaintEvent, true);
@@ -351,9 +357,24 @@ void ClassicPlaylistView::mousePressEvent(QMouseEvent *event)
     if (QRect(width() - 11, 3, 9, 9).contains(point)) { close(); event->accept(); return; }
     if (QRect(width() - 20, 3, 9, 9).contains(point)) { showMinimized(); event->accept(); return; }
 
-    if (point.y() >= height() - 84 && point.y() < height() - 30) {
-        if (point.x() >= 14 && point.x() < 36 && m_addFiles) m_addFiles();
-        else if (point.x() >= 43 && point.x() < 65 && m_removeRow && m_selectedRow >= 0) { m_removeRow(m_selectedRow); m_selectedRow = -1; }
+    if (point.y() >= height() - 84 && point.y() < height() - 12) {
+        if (point.x() >= 14 && point.x() < 36 && m_addFiles) {
+            m_addFiles();
+        } else if (point.x() >= 43 && point.x() < 65 && m_removeRow && m_selectedRow >= 0) {
+            m_removeRow(m_selectedRow);
+            m_selectedRow = -1;
+        } else if (point.x() >= width() - 44 && point.x() < width() - 22) {
+            QMenu menu(this);
+            QAction *load = menu.addAction(QStringLiteral("Load playlist..."));
+            QAction *save = menu.addAction(QStringLiteral("Save playlist..."));
+            menu.addSeparator();
+            QAction *clear = menu.addAction(QStringLiteral("Clear playlist"));
+            QAction *chosen = menu.exec(mapToGlobal(point));
+            if (chosen == load && m_loadPlaylist) m_loadPlaylist();
+            else if (chosen == save && m_savePlaylist) m_savePlaylist();
+            else if (chosen == clear && m_clearPlaylist) m_clearPlaylist();
+        }
+        update();
         event->accept(); return;
     }
     const int row = rowAt(point);
