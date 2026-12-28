@@ -168,9 +168,6 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml
         )
         target_compile_features(winamp_native_player PRIVATE cxx_std_20)
-        target_compile_definitions(winamp_native_player PRIVATE
-            WINAMP_NATIVE_DEFAULT_PLUGIN_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/winamp/plugins"
-        )
         add_dependencies(winamp_native_player in_sndfile out_sdl3)
         install(TARGETS winamp_native_player
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
