@@ -61,7 +61,7 @@ jobs:
             -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF
           cmake --build "$RUNNER_TEMP/SDL-build" --parallel 2
           cmake --install "$RUNNER_TEMP/SDL-build"
-          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/sdl3" >> "$GITHUB_ENV"
+          echo "SDL3_PREFIX=$RUNNER_TEMP/sdl3" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/sdl3/lib:$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
 
       - name: Install macOS build prerequisites
@@ -69,9 +69,10 @@ jobs:
         run: |
           brew update
           brew install cmake ninja pkg-config sdl3 libsndfile
-          echo "CMAKE_PREFIX_PATH=$(brew --prefix sdl3)" >> "$GITHUB_ENV"
+          echo "SDL3_PREFIX=$(brew --prefix sdl3)" >> "$GITHUB_ENV"
 
       - name: Install Qt 6.8
+        id: install-qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
@@ -81,6 +82,7 @@ jobs:
         run: >-
           cmake -S port/native-desktop -B build/native-desktop -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_PREFIX_PATH="$SDL3_PREFIX;$QT_ROOT_DIR"
           -DWINAMP_BUILD_SDL3_OUTPUT=ON
 
       - name: Build
