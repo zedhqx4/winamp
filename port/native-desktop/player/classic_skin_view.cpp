@@ -6,6 +6,7 @@
 #include <archive_entry.h>
 
 #include <QByteArray>
+#include <QFile>
 #include <QImageReader>
 #include <QMouseEvent>
 #include <QPainter>
@@ -14,6 +15,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QDir>
+#include <QStringList>
 
 #include <algorithm>
 #include <array>
