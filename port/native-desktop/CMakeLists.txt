@@ -143,6 +143,7 @@ option(WINAMP_BUILD_NATIVE_PLAYER "Build the native Winamp player host when Qt6 
 if(WINAMP_BUILD_NATIVE_PLAYER)
     find_package(Qt6 6.6 QUIET COMPONENTS Core Gui Widgets Quick Qml)
     if(Qt6_FOUND AND TARGET in_sndfile AND TARGET out_sdl3)
+        find_package(LibArchive REQUIRED)
         include(FetchContent)
         set(QTWASABI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(QTWASABI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -157,6 +158,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
 
         add_executable(winamp_native_player
             player/main.cpp
+            player/classic_skin_view.cpp
+            player/classic_skin_view.h
         )
         target_include_directories(winamp_native_player PRIVATE
             "${CMAKE_CURRENT_LIST_DIR}/platform"
@@ -166,6 +169,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             qtWasabi::qtWasabi
             winamp_native_module
             Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml
+            LibArchive::LibArchive
         )
         target_compile_features(winamp_native_player PRIVATE cxx_std_20)
         add_dependencies(winamp_native_player in_sndfile out_sdl3)
