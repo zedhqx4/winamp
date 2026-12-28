@@ -139,6 +139,47 @@ target_include_directories(winamp_native_module PUBLIC
 if(CMAKE_DL_LIBS)
     target_link_libraries(winamp_native_module PUBLIC ${CMAKE_DL_LIBS})
 endif()
+option(WINAMP_BUILD_NATIVE_PLAYER "Build the native Winamp player host when Qt6 is available" ON)
+if(WINAMP_BUILD_NATIVE_PLAYER)
+    find_package(Qt6 6.6 QUIET COMPONENTS Core Gui Widgets Quick Qml)
+    if(Qt6_FOUND AND TARGET in_sndfile AND TARGET out_sdl3)
+        include(FetchContent)
+        set(QTWASABI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+        set(QTWASABI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+        set(QTWASABI_BUILD_PLUGINS OFF CACHE BOOL "" FORCE)
+        set(WASABI_SRC_DIR "${WINAMP_SOURCE_ROOT}/Src" CACHE PATH "User-supplied original Winamp Wasabi source" FORCE)
+        FetchContent_Declare(qtWasabi
+            GIT_REPOSITORY https://github.com/kleberbaum/qtWasabi.git
+            GIT_TAG 117eeb26a3dab049c3aa5c543a19c3f16d1c3fcf
+            GIT_SHALLOW FALSE
+        )
+        FetchContent_MakeAvailable(qtWasabi)
+
+        add_executable(winamp_native_player
+            player/main.cpp
+        )
+        target_include_directories(winamp_native_player PRIVATE
+            "${CMAKE_CURRENT_LIST_DIR}/platform"
+            "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+        )
+        target_link_libraries(winamp_native_player PRIVATE
+            qtWasabi::qtWasabi
+            winamp_native_module
+            Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml
+        )
+        target_compile_features(winamp_native_player PRIVATE cxx_std_20)
+        target_compile_definitions(winamp_native_player PRIVATE
+            WINAMP_NATIVE_DEFAULT_PLUGIN_DIR="${CMAKE_INSTALL_FULL_LIBDIR}/winamp/plugins"
+        )
+        add_dependencies(winamp_native_player in_sndfile out_sdl3)
+        install(TARGETS winamp_native_player
+            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+            BUNDLE DESTINATION "."
+        )
+    else()
+        message(STATUS "Qt6 >= 6.6 and native libsndfile/SDL3 plugins are required; skipping native player host")
+    endif()
+endif()
 if(BUILD_TESTING)
     add_executable(winamp_native_plugin_headers_smoke
         tests/plugin_headers_smoke.c
