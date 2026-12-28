@@ -571,6 +571,7 @@ public:
         return true;
     }
     void setSelfTestMode(bool enabled) { m_selfTestMode = enabled; }
+    void setSelfTestRequireDsp(bool enabled) { m_selfTestRequireDsp = enabled; }
     bool selfTestPassed() const
     {
         if (!m_selfTestPassed || !centralWidget())
@@ -586,7 +587,8 @@ public:
         return m_visualization.audioLevel() > 0.01f
             && m_visualization.vuLeft() > 0.01f
             && m_visualization.vuRight() > 0.01f
-            && classicSignal && modernSignal;
+            && classicSignal && modernSignal
+            && (!m_selfTestRequireDsp || (m_dspPlugin.isActive() && m_dspPlugin.processedBlocks() > 0));
     }
 
     void loadPreferences()
@@ -1524,6 +1526,7 @@ private:
     int m_savedCurrentRow = 0;
     bool m_preferencesSaved = false;
     bool m_selfTestMode = false;
+    bool m_selfTestRequireDsp = false;
     bool m_selfTestPassed = false;
     QHash<QString, QString> m_currentMetadata;
     qint64 m_currentDuration = 0;
@@ -1556,6 +1559,7 @@ int main(int argc, char **argv)
     WinampNativePlayer player;
     const bool selfTestMode = parser.isSet(selfTestOption);
     player.setSelfTestMode(selfTestMode);
+    player.setSelfTestRequireDsp(parser.isSet(dspPluginOption));
     QString error;
     if (!player.initialize(&error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Winamp startup failed"), error);

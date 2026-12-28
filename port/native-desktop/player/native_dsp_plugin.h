@@ -3,6 +3,7 @@
 #include "DSP.H"
 #include "native_module.h"
 
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,8 @@ public:
     bool load(const char *path, int moduleIndex, std::string *error = nullptr);
     void unload();
     void configure();
-    bool isActive() const { return m_initialized && m_module != nullptr; }
+    bool isActive() const { return m_initialized && m_module != nullptr && !m_faulted.load(std::memory_order_acquire); }
+    size_t processedBlocks() const { return m_processedBlocks.load(std::memory_order_acquire); }
     const char *description() const { return m_module && m_module->description ? m_module->description : ""; }
     int process(short int *samples, int frames, int bitsPerSample, int channels, int sampleRate);
 
@@ -29,4 +31,6 @@ private:
     winampDSPHeader *m_header = nullptr;
     winampDSPModule *m_module = nullptr;
     bool m_initialized = false;
+    std::atomic<bool> m_faulted{false};
+    std::atomic<size_t> m_processedBlocks{0};
 };

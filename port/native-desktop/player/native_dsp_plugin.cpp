@@ -87,14 +87,26 @@ bool NativeDspPlugin::load(const char *path, int moduleIndex, std::string *error
         return false;
     }
 
-    m_header = getter(nullptr);
+    try {
+        m_header = getter(nullptr);
+    } catch (...) {
+        set_error(error, "The native DSP plugin threw while returning its header.");
+        unload();
+        return false;
+    }
     if (!m_header || m_header->version < DSP_HDRVER || m_header->version >= DSP_HDRVER + 0x10 || !m_header->getModule) {
         set_error(error, "The native DSP plugin has an unsupported Winamp DSP header version.");
         unload();
         return false;
     }
 
-    m_module = m_header->getModule(moduleIndex);
+    try {
+        m_module = m_header->getModule(moduleIndex);
+    } catch (...) {
+        set_error(error, "The native DSP plugin threw while enumerating its modules.");
+        unload();
+        return false;
+    }
     if (!m_module || !m_module->ModifySamples) {
         set_error(error, "The requested native DSP module index does not exist or has no ModifySamples callback.");
         unload();
@@ -105,9 +117,23 @@ bool NativeDspPlugin::load(const char *path, int moduleIndex, std::string *error
     // layout but explicitly pass null platform handles to the plugin.
     m_module->hwndParent = nullptr;
     m_module->hDllInstance = nullptr;
-    if (m_module->Init && m_module->Init(m_module) != 0) {
-        set_error(error, "The native DSP plugin rejected initialization.");
-        unload();
+    m_faulted.store(false, std::memory_order_release);
+    m_processedBlocks.store(0, std::memory_order_release);
+    try {
+        if (m_module->Init && m_module->Init(m_module) != 0) {
+            set_error(error, "The native DSP plugin rejected initialization.");
+            unload();
+            return false;
+        }
+    } catch (...) {
+        set_error(error, "The native DSP plugin threw during initialization.");
+        if (m_module->Quit) {
+            try { m_module->Quit(m_module); } catch (...) {}
+        }
+        m_module = nullptr;
+        m_header = nullptr;
+        winamp_native_module_close(m_library);
+        m_library = nullptr;
         return false;
     }
 
@@ -119,9 +145,12 @@ bool NativeDspPlugin::load(const char *path, int moduleIndex, std::string *error
 
 void NativeDspPlugin::unload()
 {
-    if (m_initialized && m_module && m_module->Quit)
-        m_module->Quit(m_module);
+    if (m_initialized && m_module && m_module->Quit) {
+        try { m_module->Quit(m_module); } catch (...) {}
+    }
     m_initialized = false;
+    m_faulted.store(false, std::memory_order_release);
+    m_processedBlocks.store(0, std::memory_order_release);
     m_module = nullptr;
     m_header = nullptr;
     if (m_library) {
@@ -132,8 +161,9 @@ void NativeDspPlugin::unload()
 
 void NativeDspPlugin::configure()
 {
-    if (isActive() && m_module->Config)
-        m_module->Config(m_module);
+    if (isActive() && m_module->Config) {
+        try { m_module->Config(m_module); } catch (...) {}
+    }
 }
 
 int NativeDspPlugin::process(short int *samples, int frames, int bitsPerSample, int channels, int sampleRate)
@@ -142,5 +172,16 @@ int NativeDspPlugin::process(short int *samples, int frames, int bitsPerSample, 
         return frames;
     if (bitsPerSample <= 0 || channels <= 0 || sampleRate <= 0)
         return frames;
-    return m_module->ModifySamples(m_module, samples, frames, bitsPerSample, channels, sampleRate);
+    try {
+        const int processed = m_module->ModifySamples(m_module, samples, frames, bitsPerSample, channels, sampleRate);
+        if (processed < 0 || processed > frames * 2) {
+            m_faulted.store(true, std::memory_order_release);
+            return frames;
+        }
+        m_processedBlocks.fetch_add(1, std::memory_order_acq_rel);
+        return processed;
+    } catch (...) {
+        m_faulted.store(true, std::memory_order_release);
+        return frames;
+    }
 }
