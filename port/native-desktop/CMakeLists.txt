@@ -160,6 +160,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             player/main.cpp
             player/classic_skin_view.cpp
             player/classic_skin_view.h
+            player/classic_auxiliary_views.cpp
+            player/classic_auxiliary_views.h
         )
         target_include_directories(winamp_native_player PRIVATE
             "${CMAKE_CURRENT_LIST_DIR}/platform"
