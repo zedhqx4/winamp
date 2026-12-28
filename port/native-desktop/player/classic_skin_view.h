@@ -22,6 +22,8 @@ public:
     QSize sizeHint() const override;
     void setAuxiliaryCallbacks(std::function<void()> showEqualizer,
                                std::function<void()> showPlaylist);
+    void setVisualizationCallbacks(std::function<const float *()> spectrum,
+                                   std::function<const float *()> peaks);
     void setPlaybackOptionCallbacks(std::function<bool()> shuffleEnabled,
                                     std::function<bool()> repeatEnabled,
                                     std::function<void()> toggleShuffle,
@@ -48,6 +50,8 @@ private:
     std::function<bool()> m_repeatEnabled;
     std::function<void()> m_toggleShuffle;
     std::function<void()> m_toggleRepeat;
+    std::function<const float *()> m_classicSpectrum;
+    std::function<const float *()> m_classicPeaks;
     DragMode m_dragMode = DragMode::None;
     QPoint m_dragOffset;
     int m_pressedButton = -1;
