@@ -364,7 +364,8 @@ public:
         m_visPlugin.unload();
         for (auto &entry : m_generalPlugins)
             entry.plugin->unload();
-        m_generalPlugins.clear();        if (m_setHostCallbacks)
+        m_generalPlugins.clear();
+        if (m_setHostCallbacks)
             m_setHostCallbacks(nullptr);
         if (m_output && m_outputInitialized) {
             m_output->Quit();
@@ -618,8 +619,7 @@ public:
     }
     bool loadVisualizationPlugin(const QString &path, int moduleIndex, QString *error = nullptr)
     {
-        if (m_isPlaying || m_isPaused)
-            stop();
+        // VIS.Render runs on the UI thread; changing visualizers does not interrupt audio playback.
         m_visPlugin.unload();
         if (path.trimmed().isEmpty()) {
             m_visPluginPath.clear();
