@@ -20,6 +20,7 @@ namespace {
 using GetInModule = In_Module *(WINAMP_PLUGIN_CALL *)(void);
 using GetOutModule = Out_Module *(WINAMP_PLUGIN_CALL *)(void);
 using SetHostCallbacks = int (WINAMP_PLUGIN_CALL *)(const winamp_native_host_callbacks_v1 *);
+using GetMetadata = int (WINAMP_PLUGIN_CALL *)(const char *, const char *, char *, size_t);
 std::atomic<int> g_eof_count{0};
 void on_eof(void *) { g_eof_count.fetch_add(1); }
 
@@ -48,6 +49,9 @@ bool create_wave(std::string &path)
         samples[frame * 2] = value;
         samples[frame * 2 + 1] = static_cast<short>(-value);
     }
+    sf_set_string(file, SF_STR_TITLE, "Native Fixture Title");
+    sf_set_string(file, SF_STR_ARTIST, "Native Fixture Artist");
+    sf_set_string(file, SF_STR_ALBUM, "Native Fixture Album");
     const sf_count_t written = sf_writef_short(file, samples.data(), 4410);
     sf_close(file);
     return written == 4410;
@@ -81,7 +85,9 @@ int main(int argc, char **argv)
         winamp_native_module_symbol(input_handle, "winampGetInModule2", error, sizeof(error)));
     auto set_callbacks = reinterpret_cast<SetHostCallbacks>(
         winamp_native_module_symbol(input_handle, "winampNativeSetHostCallbacksV1", error, sizeof(error)));
-    if (!get_output || !get_input || !set_callbacks) {
+    auto get_metadata = reinterpret_cast<GetMetadata>(
+        winamp_native_module_symbol(input_handle, "winampNativeGetMetadataV1", error, sizeof(error)));
+    if (!get_output || !get_input || !set_callbacks || !get_metadata) {
         winamp_native_module_close(input_handle);
         winamp_native_module_close(output_handle);
         return fail(error[0] ? error : "Missing native input/output exports");
@@ -120,6 +126,28 @@ int main(int argc, char **argv)
 
     char title[GETFILEINFO_TITLE_LENGTH] = {};
     int length_ms = 0;
+    char metadata[128] = {};
+    if (get_metadata(wave_path.c_str(), "title", metadata, sizeof(metadata)) != 1
+        || std::strcmp(metadata, "Native Fixture Title") != 0) {
+        input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("native metadata title");
+    }
+    if (get_metadata(wave_path.c_str(), "artist", metadata, sizeof(metadata)) != 1
+        || std::strcmp(metadata, "Native Fixture Artist") != 0) {
+        input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("native metadata artist");
+    }
+    if (get_metadata(wave_path.c_str(), "unsupported-field", metadata, sizeof(metadata)) != 0) {
+        input->Quit(); output->Quit();
+        winamp_native_module_close(input_handle); winamp_native_module_close(output_handle);
+        unlink(wave_path.c_str());
+        return fail("native metadata rejects unknown field");
+    }
+
     input->GetFileInfo(wave_path.c_str(), title, &length_ms);
     if (length_ms != 100 || title[0] == '\0') {
         input->Quit(); output->Quit();
