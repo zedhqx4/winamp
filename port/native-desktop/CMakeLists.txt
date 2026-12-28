@@ -173,6 +173,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             player/native_visualization.h
             player/native_dsp_plugin.cpp
             player/native_dsp_plugin.h
+            player/native_general_plugin.cpp
+            player/native_general_plugin.h
             player/classic_skin_view.cpp
             player/classic_skin_view.h
             player/classic_auxiliary_views.cpp
@@ -410,6 +412,28 @@ if(BUILD_TESTING)
     add_test(NAME native_dsp_plugin_abi
         COMMAND winamp_native_dsp_plugin_test $<TARGET_FILE:winamp_native_test_dsp>
     )
+
+    add_library(winamp_native_test_general MODULE
+        tests/native_general_fixture.cpp
+    )
+    target_include_directories(winamp_native_test_general PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    set_target_properties(winamp_native_test_general PROPERTIES PREFIX "" OUTPUT_NAME "winamp_native_test_general")
+
+    add_executable(winamp_native_general_plugin_test
+        tests/native_general_plugin_test.cpp
+        player/native_general_plugin.cpp
+    )
+    target_include_directories(winamp_native_general_plugin_test PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/player"
+        "${CMAKE_CURRENT_LIST_DIR}/platform"
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    target_link_libraries(winamp_native_general_plugin_test PRIVATE winamp_native_module)
+    add_test(NAME native_general_plugin_abi
+        COMMAND winamp_native_general_plugin_test $<TARGET_FILE:winamp_native_test_general>
+    )
     if(TARGET winamp_native_player AND TARGET winamp_native_player_smoke)
         add_dependencies(winamp_native_player_smoke winamp_native_test_dsp)
         add_test(NAME native_player_dsp_plugin_playback
@@ -439,6 +463,7 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/DSP.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/GEN.H"
     "${CMAKE_CURRENT_LIST_DIR}/player/native_dsp_plugin.h"
+    "${CMAKE_CURRENT_LIST_DIR}/player/native_general_plugin.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 install(FILES

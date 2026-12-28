@@ -7,6 +7,7 @@
 #include "native_media_library.h"
 #include "native_visualization.h"
 #include "native_dsp_plugin.h"
+#include "native_general_plugin.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -352,7 +353,9 @@ public:
             m_inputInitialized = false;
         }
         m_dspPlugin.unload();
-        if (m_setHostCallbacks)
+        for (auto &entry : m_generalPlugins)
+            entry.plugin->unload();
+        m_generalPlugins.clear();        if (m_setHostCallbacks)
             m_setHostCallbacks(nullptr);
         if (m_output && m_outputInitialized) {
             m_output->Quit();
@@ -507,6 +510,85 @@ public:
         return QUrl::fromLocalFile(path);
     }
 
+    bool loadGeneralPlugin(const QString &path, QString *error = nullptr)
+    {
+        const QString absolute = QFileInfo(path).absoluteFilePath();
+        for (const auto &entry : m_generalPlugins)
+            if (entry.path == absolute)
+                return true;
+
+        auto plugin = std::make_unique<NativeGeneralPlugin>();
+        const QByteArray encoded = QFile::encodeName(absolute);
+        std::string detail;
+        if (!plugin->load(encoded.constData(), &detail)) {
+            if (error) *error = QString::fromLocal8Bit(detail.c_str());
+            return false;
+        }
+        LoadedGeneralPlugin entry;
+        entry.path = absolute;
+        entry.plugin = std::move(plugin);
+        m_generalPlugins.push_back(std::move(entry));
+        if (error) error->clear();
+        return true;
+    }
+
+    void loadGeneralPluginsFromDirectories()
+    {
+        QSet<QString> seen;
+        for (const QString &directory : pluginDirectories()) {
+            const QDir dir(directory);
+            if (!dir.exists())
+                continue;
+            const QFileInfoList files = dir.entryInfoList({QStringLiteral("gen_*.so"), QStringLiteral("gen_*.dylib")},
+                QDir::Files | QDir::Readable, QDir::Name);
+            for (const QFileInfo &file : files) {
+                const QString absolute = file.absoluteFilePath();
+                if (seen.contains(absolute))
+                    continue;
+                seen.insert(absolute);
+                QString error;
+                if (!loadGeneralPlugin(absolute, &error))
+                    qWarning("Could not load general plugin %s: %s", qPrintable(absolute), qPrintable(error));
+            }
+        }
+    }
+
+    void chooseGeneralPlugin()
+    {
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Load Native Winamp General Plugin"),
+            QString(), QStringLiteral("Native general plugins (*.so *.dylib);;All files (*)"));
+        if (path.isEmpty())
+            return;
+        QString error;
+        if (!loadGeneralPlugin(path, &error))
+            QMessageBox::warning(this, QStringLiteral("General plugin load failed"), error);
+    }
+
+    QString generalPluginDescription(const NativeGeneralPlugin &plugin) const
+    {
+        if (plugin.version() == GPPHDR_VER_U) {
+            const wchar_t *description = plugin.unicodeDescription();
+            return description ? QString::fromWCharArray(description) : QStringLiteral("Unicode general plugin");
+        }
+        return QString::fromLocal8Bit(plugin.description());
+    }
+
+    void configureGeneralPlugin()
+    {
+        if (m_generalPlugins.empty())
+            return;
+        QStringList choices;
+        for (const auto &entry : m_generalPlugins)
+            choices.append(QStringLiteral("%1 — %2").arg(QFileInfo(entry.path).fileName()).arg(generalPluginDescription(*entry.plugin)));
+        bool accepted = false;
+        const QString selected = QInputDialog::getItem(this, QStringLiteral("Configure General Plugin"),
+            QStringLiteral("Select plugin:"), choices, 0, false, &accepted);
+        if (!accepted)
+            return;
+        const int index = choices.indexOf(selected);
+        if (index >= 0 && index < static_cast<int>(m_generalPlugins.size()))
+            m_generalPlugins[static_cast<size_t>(index)].plugin->configure();
+    }
     QString lastSkinPath() const { return m_lastSkinPath; }
     void chooseDspPlugin()
     {
@@ -1109,6 +1191,9 @@ public:
         QAction *disableDsp = menu.addAction(QStringLiteral("Disable Native DSP Plugin"));
         configureDsp->setEnabled(m_dspPlugin.isActive());
         disableDsp->setEnabled(m_dspPlugin.isActive());
+        QAction *loadGeneral = menu.addAction(QStringLiteral("Load Native General Plugin..."));
+        QAction *configureGeneral = menu.addAction(QStringLiteral("Configure Native General Plugin..."));
+        configureGeneral->setEnabled(!m_generalPlugins.empty());
         QAction *exit = menu.addAction(QStringLiteral("Exit Winamp"));
         QAction *chosen = menu.exec((embedder ? embedder : this)->mapToGlobal(QPoint(8, 18)));
         if (chosen == rescan) restartLibraryScan();
@@ -1119,6 +1204,8 @@ public:
         else if (chosen == selectDsp) chooseDspPlugin();
         else if (chosen == configureDsp) m_dspPlugin.configure();
         else if (chosen == disableDsp) loadDspPlugin(QString(), 0, nullptr);
+        else if (chosen == loadGeneral) chooseGeneralPlugin();
+        else if (chosen == configureGeneral) configureGeneralPlugin();
         else if (chosen == exit) close();
         return true;
     }
@@ -1495,7 +1582,9 @@ private:
     GetMetadata m_getMetadata = nullptr;
     NativeMediaLibrary m_library;
     NativeVisualization m_visualization;
+    struct LoadedGeneralPlugin { QString path; std::unique_ptr<NativeGeneralPlugin> plugin; };
     NativeDspPlugin m_dspPlugin;
+    std::vector<LoadedGeneralPlugin> m_generalPlugins;
     QString m_dspPluginPath;
     int m_dspModuleIndex = 0;
     QStringList m_libraryRoots;
@@ -1584,6 +1673,7 @@ int main(int argc, char **argv)
         QMessageBox::critical(nullptr, QStringLiteral("Skin load failed"), error);
         return 1;
     }
+    player.loadGeneralPluginsFromDirectories();
     player.addTracks(parser.positionalArguments());
     player.show();
     if (player.playlistRowCount() > 0)
