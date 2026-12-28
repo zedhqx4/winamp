@@ -6,6 +6,7 @@
 #include "classic_auxiliary_views.h"
 #include "native_media_library.h"
 #include "native_visualization.h"
+#include "native_dsp_plugin.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -56,6 +57,7 @@
 #include <cmath>
 #include <climits>
 #include <memory>
+#include <string>
 #include <vector>
 #include <utility>
 
@@ -137,6 +139,14 @@ public:
         }
 
         s_callbackTarget = this;
+        if (!m_dspPluginPath.isEmpty()) {
+            QString dspError;
+            if (!loadDspPlugin(m_dspPluginPath, m_dspModuleIndex, &dspError)) {
+                qWarning("Could not restore native DSP plugin: %s", qPrintable(dspError));
+                m_dspPluginPath.clear();
+                m_dspModuleIndex = 0;
+            }
+        }
         restorePlaylist();
         if (!m_selfTestMode)
             restartLibraryScan();
@@ -340,6 +350,7 @@ public:
             m_input->Quit();
             m_inputInitialized = false;
         }
+        m_dspPlugin.unload();
         if (m_setHostCallbacks)
             m_setHostCallbacks(nullptr);
         if (m_output && m_outputInitialized) {
@@ -496,6 +507,30 @@ public:
     }
 
     QString lastSkinPath() const { return m_lastSkinPath; }
+    bool loadDspPlugin(const QString &path, int moduleIndex, QString *error)
+    {
+        if (m_isPlaying || m_isPaused)
+            stop();
+        m_dspPlugin.unload();
+        if (path.trimmed().isEmpty()) {
+            m_dspPluginPath.clear();
+            m_dspModuleIndex = 0;
+            if (error) error->clear();
+            savePreferences();
+            return true;
+        }
+        const QByteArray encoded = QFile::encodeName(path);
+        std::string detail;
+        if (!m_dspPlugin.load(encoded.constData(), moduleIndex, &detail)) {
+            if (error) *error = QString::fromLocal8Bit(detail.c_str());
+            return false;
+        }
+        m_dspPluginPath = QFileInfo(path).absoluteFilePath();
+        m_dspModuleIndex = moduleIndex;
+        if (error) error->clear();
+        savePreferences();
+        return true;
+    }
     void setSelfTestMode(bool enabled) { m_selfTestMode = enabled; }
     bool selfTestPassed() const
     {
@@ -522,6 +557,8 @@ public:
         m_shuffle = settings.value(QStringLiteral("playback/shuffle"), false).toBool();
         m_repeat = settings.value(QStringLiteral("playback/repeat"), false).toBool();
         m_pan = std::clamp(settings.value(QStringLiteral("audio/pan"), 0).toInt(), -128, 128);
+        m_dspPluginPath = settings.value(QStringLiteral("dsp/pluginPath")).toString();
+        m_dspModuleIndex = std::max(0, settings.value(QStringLiteral("dsp/moduleIndex"), 0).toInt());
         m_eqEnabled.store(settings.value(QStringLiteral("equalizer/enabled"), false).toBool(), std::memory_order_relaxed);
         for (int band = 0; band <= 10; ++band) {
             const QString key = QStringLiteral("equalizer/band%1").arg(band);
@@ -570,6 +607,8 @@ public:
         settings.setValue(QStringLiteral("playback/shuffle"), m_shuffle);
         settings.setValue(QStringLiteral("playback/repeat"), m_repeat);
         settings.setValue(QStringLiteral("audio/pan"), m_pan);
+        settings.setValue(QStringLiteral("dsp/pluginPath"), m_dspPluginPath);
+        settings.setValue(QStringLiteral("dsp/moduleIndex"), m_dspModuleIndex);
         settings.setValue(QStringLiteral("equalizer/enabled"), m_eqEnabled.load(std::memory_order_relaxed));
         for (int band = 0; band <= 10; ++band)
             settings.setValue(QStringLiteral("equalizer/band%1").arg(band), m_eqBands[static_cast<size_t>(band)].load(std::memory_order_relaxed));
@@ -1190,13 +1229,22 @@ private:
 
     static int WINAMP_PLUGIN_CALL dspIsActiveCallback()
     {
-        return s_callbackTarget && s_callbackTarget->m_eqEnabled.load(std::memory_order_relaxed) ? 1 : 0;
+        if (!s_callbackTarget)
+            return 0;
+        return (s_callbackTarget->m_eqEnabled.load(std::memory_order_relaxed)
+                || s_callbackTarget->m_dspPlugin.isActive()) ? 1 : 0;
     }
 
     static int WINAMP_PLUGIN_CALL dspSamplesCallback(short int *samples, int frames, int bits, int channels, int sampleRate)
     {
-        if (!s_callbackTarget) return frames;
-        return s_callbackTarget->processEq(samples, frames, bits, channels, sampleRate);
+        if (!s_callbackTarget)
+            return frames;
+        int processedFrames = frames;
+        if (s_callbackTarget->m_eqEnabled.load(std::memory_order_relaxed))
+            processedFrames = s_callbackTarget->processEq(samples, processedFrames, bits, channels, sampleRate);
+        if (s_callbackTarget->m_dspPlugin.isActive())
+            processedFrames = s_callbackTarget->m_dspPlugin.process(samples, processedFrames, bits, channels, sampleRate);
+        return processedFrames;
     }
 
     int processEq(short int *samples, int frames, int bits, int channels, int sampleRate)
@@ -1397,6 +1445,9 @@ private:
     GetMetadata m_getMetadata = nullptr;
     NativeMediaLibrary m_library;
     NativeVisualization m_visualization;
+    NativeDspPlugin m_dspPlugin;
+    QString m_dspPluginPath;
+    int m_dspModuleIndex = 0;
     QStringList m_libraryRoots;
     QHash<QString, PlayStat> m_playStats;
     int m_libraryIndexedCount = 0;
@@ -1445,8 +1496,12 @@ int main(int argc, char **argv)
     parser.addHelpOption();
     QCommandLineOption skinOption({QStringLiteral("s"), QStringLiteral("skin")}, QStringLiteral("Classic .wsz/.zip or Modern .wal skin"), QStringLiteral("path"));
     QCommandLineOption selfTestOption(QStringLiteral("self-test"), QStringLiteral("Run one supplied track to EOF and exit with a test result."));
+    QCommandLineOption dspPluginOption(QStringLiteral("dsp-plugin"), QStringLiteral("Load a native Winamp DSP .so/.dylib module."), QStringLiteral("path"));
+    QCommandLineOption dspModuleOption(QStringLiteral("dsp-module"), QStringLiteral("DSP module index within the native plugin."), QStringLiteral("index"), QStringLiteral("0"));
     parser.addOption(skinOption);
     parser.addOption(selfTestOption);
+    parser.addOption(dspPluginOption);
+    parser.addOption(dspModuleOption);
     parser.addPositionalArgument(QStringLiteral("audio"), QStringLiteral("Audio files to add to the playlist"), QStringLiteral("[audio ...]"));
     parser.process(app);
 
@@ -1457,6 +1512,15 @@ int main(int argc, char **argv)
     if (!player.initialize(&error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Winamp startup failed"), error);
         return 1;
+    }
+    if (parser.isSet(dspPluginOption)) {
+        bool validIndex = false;
+        const int moduleIndex = parser.value(dspModuleOption).toInt(&validIndex);
+        if (!validIndex || moduleIndex < 0 || !player.loadDspPlugin(parser.value(dspPluginOption), moduleIndex, &error)) {
+            if (error.isEmpty()) error = QStringLiteral("The DSP module index must be a non-negative integer.");
+            QMessageBox::critical(nullptr, QStringLiteral("DSP plugin load failed"), error);
+            return 1;
+        }
     }
 
     QString skinPath = parser.value(skinOption);
