@@ -309,6 +309,9 @@ public:
         PlayStat &playStat = m_playStats[m_currentPath];
         ++playStat.count;
         playStat.lastPlayedMs = QDateTime::currentMSecsSinceEpoch();
+        PlayStat &playStat = m_playStats[m_currentPath];
+        ++playStat.count;
+        playStat.lastPlayedMs = QDateTime::currentMSecsSinceEpoch();
         m_isPlaying = true;
         m_isPaused = false;
         m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
@@ -490,6 +493,22 @@ public:
         }
         m_lastSkinPath = settings.value(QStringLiteral("ui/skin")).toString();
         m_savedCurrentRow = settings.value(QStringLiteral("playlistCurrentRow"), 0).toInt();
+        m_libraryRoots = settings.value(QStringLiteral("mediaLibrary/roots"),
+            QStringList{QStandardPaths::writableLocation(QStandardPaths::MusicLocation)}).toStringList();
+        if (m_libraryRoots.isEmpty())
+            m_libraryRoots.append(QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+        m_playStats.clear();
+        const int statCount = settings.beginReadArray(QStringLiteral("mediaLibrary/playStats"));
+        for (int i = 0; i < statCount; ++i) {
+            settings.setArrayIndex(i);
+            const QString path = settings.value(QStringLiteral("path")).toString();
+            if (path.isEmpty()) continue;
+            PlayStat stats;
+            stats.count = std::max(0, settings.value(QStringLiteral("count"), 0).toInt());
+            stats.lastPlayedMs = std::max<qint64>(0, settings.value(QStringLiteral("lastPlayedMs"), 0).toLongLong());
+            m_playStats.insert(path, stats);
+        }
+        settings.endArray();
         const int count = settings.beginReadArray(QStringLiteral("playlist"));
         for (int i = 0; i < count; ++i) {
             settings.setArrayIndex(i);
@@ -520,6 +539,16 @@ public:
             settings.setValue(QStringLiteral("equalizer/band%1").arg(band), m_eqBands[static_cast<size_t>(band)].load(std::memory_order_relaxed));
         settings.setValue(QStringLiteral("ui/skin"), m_lastSkinPath);
         settings.setValue(QStringLiteral("playlistCurrentRow"), m_currentRow);
+        settings.setValue(QStringLiteral("mediaLibrary/roots"), m_libraryRoots);
+        settings.beginWriteArray(QStringLiteral("mediaLibrary/playStats"), m_playStats.size());
+        int statIndex = 0;
+        for (auto it = m_playStats.cbegin(); it != m_playStats.cend(); ++it) {
+            settings.setArrayIndex(statIndex++);
+            settings.setValue(QStringLiteral("path"), it.key());
+            settings.setValue(QStringLiteral("count"), it.value().count);
+            settings.setValue(QStringLiteral("lastPlayedMs"), it.value().lastPlayedMs);
+        }
+        settings.endArray();
         settings.beginWriteArray(QStringLiteral("playlist"), static_cast<int>(m_playlist.size()));
         for (int i = 0; i < static_cast<int>(m_playlist.size()); ++i) {
             settings.setArrayIndex(i);
@@ -814,10 +843,11 @@ public:
     void playlistPlayRow(int row) override { playRow(row); }
     void mlPlayTracks(const QList<QString> &paths, int startRow, bool enqueueOnly) override
     {
-        int firstNew = static_cast<int>(m_playlist.size());
+        const int firstNew = static_cast<int>(m_playlist.size());
         for (const QString &path : paths) addTrack(path);
-        if (!enqueueOnly && !paths.isEmpty())
-            playRow(std::clamp(firstNew + startRow, 0, static_cast<int>(m_playlist.size()) - 1));
+        const int afterAdd = static_cast<int>(m_playlist.size());
+        if (!enqueueOnly && afterAdd > firstNew)
+            playRow(std::clamp(firstNew + startRow, firstNew, afterAdd - 1));
     }
 
     QList<MlArtistRow> mlArtists() const override
@@ -953,6 +983,7 @@ public:
         QMenu menu(embedder ? embedder : this);
         QAction *rescan = menu.addAction(QStringLiteral("Rescan Media Library"));
         QAction *folders = menu.addAction(QStringLiteral("Media Library Folders..."));
+        QAction *addFolder = menu.addAction(QStringLiteral("Add Music Folder..."));
         menu.addSeparator();
         QAction *load = menu.addAction(QStringLiteral("Load Playlist..."));
         QAction *save = menu.addAction(QStringLiteral("Save Playlist..."));
@@ -960,6 +991,7 @@ public:
         QAction *chosen = menu.exec((embedder ? embedder : this)->mapToGlobal(QPoint(8, 18)));
         if (chosen == rescan) restartLibraryScan();
         else if (chosen == folders) mlShowPreferences();
+        else if (chosen == addFolder) addLibraryRootDialog();
         else if (chosen == load) loadPlaylistDialog();
         else if (chosen == save) savePlaylistDialog();
         else if (chosen == exit) close();
