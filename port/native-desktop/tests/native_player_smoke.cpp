@@ -76,8 +76,8 @@ int fail(const char *message, const QByteArray &details = {})
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
-    if (argc != 2)
-        return fail("Expected the path to the native Winamp player executable");
+    if (argc != 2 && !(argc == 4 && QString::fromLocal8Bit(argv[2]) == QStringLiteral("--skin")))
+        return fail("Expected player path and optional --skin path");
 
     QTemporaryDir temporary;
     if (!temporary.isValid())
@@ -95,6 +95,7 @@ int main(int argc, char **argv)
     environment.insert(QStringLiteral("HOME"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config);
     environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    environment.insert(QStringLiteral("QT_QUICK_BACKEND"), QStringLiteral("software"));
     environment.insert(QStringLiteral("SDL_AUDIO_DRIVER"), QStringLiteral("dummy"));
     environment.insert(QStringLiteral("WINAMP_PLUGIN_DIR"), QFileInfo(QString::fromLocal8Bit(argv[1])).absolutePath());
     environment.remove(QStringLiteral("WINAMP_SKIN"));
@@ -102,7 +103,11 @@ int main(int argc, char **argv)
     QProcess player;
     player.setProcessEnvironment(environment);
     player.setProcessChannelMode(QProcess::MergedChannels);
-    player.start(QString::fromLocal8Bit(argv[1]), {QStringLiteral("--self-test"), wavePath});
+    QStringList arguments{QStringLiteral("--self-test")};
+    if (argc == 4)
+        arguments << QStringLiteral("--skin") << QString::fromLocal8Bit(argv[3]);
+    arguments << wavePath;
+    player.start(QString::fromLocal8Bit(argv[1]), arguments);
     if (!player.waitForStarted(10000))
         return fail("Native Winamp player did not start", player.readAll());
     if (!player.waitForFinished(20000)) {
@@ -114,6 +119,8 @@ int main(int argc, char **argv)
     if (player.exitStatus() != QProcess::NormalExit || player.exitCode() != 0)
         return fail("Native Winamp player failed its headless playback smoke test", output);
 
-    std::puts("Native Winamp player startup, classic skin, input/output plugins, playback and EOF test passed.");
+    std::puts(argc == 4
+        ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
+        : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed.");
     return 0;
 }
