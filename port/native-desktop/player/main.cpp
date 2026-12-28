@@ -26,10 +26,6 @@
 #include <memory>
 #include <vector>
 
-#ifndef WINAMP_NATIVE_DEFAULT_PLUGIN_DIR
-#define WINAMP_NATIVE_DEFAULT_PLUGIN_DIR ""
-#endif
-
 namespace {
 
 class WinampNativePlayer final : public QMainWindow, public qtWasabi::Host {
@@ -364,8 +360,6 @@ private:
         dirs << appDir
              << QDir(appDir).absoluteFilePath(QStringLiteral("../lib/winamp/plugins"))
              << QDir(appDir).absoluteFilePath(QStringLiteral("../lib64/winamp/plugins"));
-        const QString configured = QString::fromUtf8(WINAMP_NATIVE_DEFAULT_PLUGIN_DIR);
-        if (!configured.isEmpty()) dirs.append(configured);
         dirs.removeDuplicates();
         return dirs;
     }
