@@ -10,6 +10,7 @@ namespace qtWasabi { class Host; }
 
 class QMouseEvent;
 class QPaintEvent;
+class QPainter;
 
 class ClassicSkinView final : public QWidget {
 public:
