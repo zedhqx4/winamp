@@ -22,6 +22,10 @@ public:
     QSize sizeHint() const override;
     void setAuxiliaryCallbacks(std::function<void()> showEqualizer,
                                std::function<void()> showPlaylist);
+    void setPlaybackOptionCallbacks(std::function<bool()> shuffleEnabled,
+                                    std::function<bool()> repeatEnabled,
+                                    std::function<void()> toggleShuffle,
+                                    std::function<void()> toggleRepeat);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -40,6 +44,10 @@ private:
     QHash<QString, QImage> m_images;
     std::function<void()> m_showEqualizer;
     std::function<void()> m_showPlaylist;
+    std::function<bool()> m_shuffleEnabled;
+    std::function<bool()> m_repeatEnabled;
+    std::function<void()> m_toggleShuffle;
+    std::function<void()> m_toggleRepeat;
     DragMode m_dragMode = DragMode::None;
     QPoint m_dragOffset;
     int m_pressedButton = -1;
