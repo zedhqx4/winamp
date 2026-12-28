@@ -222,7 +222,7 @@ public:
         track.path = QFileInfo(path).absoluteFilePath();
         track.title = QString::fromUtf8(title).trimmed();
         if (m_getMetadata) {
-            static const char *fields[] = {"title", "artist", "album", "genre", "date", "track", "comment", "composer", "performer", "copyright", "software", "license"};
+            static const char *fields[] = {"title", "artist", "album", "genre", "date", "track", "comment", "copyright", "software", "license"};
             for (const char *field : fields) {
                 char value[1024] = {};
                 if (m_getMetadata(encoded.constData(), field, value, sizeof(value)) == 1 && value[0])
