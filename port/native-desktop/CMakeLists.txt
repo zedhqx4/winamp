@@ -174,6 +174,30 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             LibArchive::LibArchive
         )
         target_compile_features(winamp_native_player PRIVATE cxx_std_20)
+        set(_winamp_classic_assets
+            MAIN.BMP titlebar.bmp CBUTTONS.BMP MONOSTER.BMP PLAYPAUS.BMP
+            SHUFREP.BMP numbers.bmp volume.bmp BALANCE.BMP text.bmp POSBAR.BMP
+            Eqmain.bmp Eqmain_ISO.bmp eq_ex.bmp Pledit.bmp
+        )
+        set(_winamp_classic_source_dir "${WINAMP_SOURCE_ROOT}/Src/Winamp/resource")
+        set(_winamp_classic_build_dir "${CMAKE_CURRENT_BINARY_DIR}/classic-default")
+        file(MAKE_DIRECTORY "${_winamp_classic_build_dir}")
+        foreach(_asset IN LISTS _winamp_classic_assets)
+            configure_file("${_winamp_classic_source_dir}/${_asset}"
+                           "${_winamp_classic_build_dir}/${_asset}" COPYONLY)
+            install(FILES "${_winamp_classic_source_dir}/${_asset}"
+                    DESTINATION "${CMAKE_INSTALL_DATADIR}/winamp/classic")
+        endforeach()
+        target_compile_definitions(winamp_native_player PRIVATE
+            WINAMP_CLASSIC_DEFAULT_SKIN_DIR="${_winamp_classic_build_dir}"
+        )
+        if(APPLE)
+            set_target_properties(winamp_native_player PROPERTIES
+                MACOSX_BUNDLE TRUE
+                MACOSX_BUNDLE_BUNDLE_NAME "Winamp"
+                MACOSX_BUNDLE_GUI_IDENTIFIER "org.nullsoft.winamp"
+            )
+        endif()
         add_dependencies(winamp_native_player in_sndfile out_sdl3)
         install(TARGETS winamp_native_player
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
