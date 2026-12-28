@@ -2,6 +2,8 @@
 #define NULLSOFT_VISH
 // Visualization plugin interface
 
+#include "OUT.H"
+
 typedef struct winampVisModule
 {
   char *description;      // description of module
@@ -19,10 +21,10 @@ typedef struct winampVisModule
   unsigned char spectrumData[2][576];
   unsigned char waveformData[2][576];
 
-  void (__cdecl *Config)(struct winampVisModule *this_mod);  // configuration dialog
-  int (__cdecl *Init)(struct winampVisModule *this_mod);     // 0 on success, creates window, etc
-  int (__cdecl *Render)(struct winampVisModule *this_mod);   // returns 0 if successful, 1 if vis should end
-  void (__cdecl *Quit)(struct winampVisModule *this_mod);    // call when done
+  void (WINAMP_PLUGIN_CALL *Config)(struct winampVisModule *this_mod);  // configuration dialog
+  int (WINAMP_PLUGIN_CALL *Init)(struct winampVisModule *this_mod);     // 0 on success, creates window, etc
+  int (WINAMP_PLUGIN_CALL *Render)(struct winampVisModule *this_mod);   // returns 0 if successful, 1 if vis should end
+  void (WINAMP_PLUGIN_CALL *Quit)(struct winampVisModule *this_mod);    // call when done
 
   void *userData;         // user data, optional
 } winampVisModule;
@@ -31,18 +33,18 @@ typedef struct
 {
   int version;            // VID_HDRVER
   char *description;      // description of library
-  winampVisModule* (__cdecl *getModule)(int);
+  winampVisModule* (WINAMP_PLUGIN_CALL *getModule)(int);
 } winampVisHeader;
 
 // exported symbols
 #ifdef USE_VIS_HDR_HWND
-typedef winampVisHeader* (__cdecl *winampVisGetHeaderType)(HWND);
+typedef winampVisHeader* (WINAMP_PLUGIN_CALL *winampVisGetHeaderType)(HWND);
 
 // version of current module (0x102 == 1.02)
 #define VIS_HDRVER 0x102
 
 #else
-typedef winampVisHeader* (__cdecl *winampVisGetHeaderType)();
+typedef winampVisHeader* (WINAMP_PLUGIN_CALL *winampVisGetHeaderType)();
 
 // version of current module (0x101 == 1.01)
 #define VIS_HDRVER 0x101
@@ -67,7 +69,7 @@ typedef winampVisHeader* (__cdecl *winampVisGetHeaderType)();
 // * ints are 32 bits and structure members are aligned on the default 8 byte boundaries.
 
 // These are the return values to be used with the uninstall plugin export function:
-// __declspec(dllexport) int __cdecl winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
+// __declspec(dllexport) int WINAMP_PLUGIN_CALL winampUninstallPlugin(HINSTANCE hDllInst, HWND hwndDlg, int param)
 // which determines if Winamp can uninstall the plugin immediately or on winamp restart.
 // If this is not exported then Winamp will assume an uninstall with reboot is the only way.
 // Note: visualization plugins are always uninstalled without a reboot (unlike other plugin types).
@@ -87,7 +89,7 @@ typedef winampVisHeader* (__cdecl *winampVisGetHeaderType)();
 // #ifdef __cplusplus
 //   extern "C" {
 // #endif
-// __declspec(dllexport) winampVisHeader * __cdecl winampVisGetHeader(){ return &plugin; }
+// __declspec(dllexport) winampVisHeader * WINAMP_PLUGIN_CALL winampVisGetHeader(){ return &plugin; }
 // #ifdef __cplusplus
 //   }
 // #endif

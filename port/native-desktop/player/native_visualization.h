@@ -12,6 +12,7 @@ public:
     static constexpr int ClassicSpectrumBands = 75;
     static constexpr int OscilloscopeSamples = 75;
     static constexpr int InputFrames = 576;
+    static constexpr int VisDataBytes = 576;
 
     NativeVisualization() = default;
 
@@ -30,6 +31,8 @@ public:
     const float *classicSpectrumData() const { return m_state.classicSpectrum.data(); }
     const float *classicPeakData() const { return m_state.classicPeaks.data(); }
     const float *oscData() const { return m_state.oscilloscope.data(); }
+    const uint8_t *visSpectrumData(int channel) const { return m_state.visSpectrum[static_cast<size_t>(channel & 1)].data(); }
+    const uint8_t *visWaveformData(int channel) const { return m_state.visWaveform[static_cast<size_t>(channel & 1)].data(); }
     float vuLeft() const { return m_state.vuLeft; }
     float vuRight() const { return m_state.vuRight; }
     float audioLevel() const { return m_state.audioLevel; }
@@ -41,6 +44,8 @@ private:
         std::array<float, ClassicSpectrumBands> classicSpectrum{};
         std::array<float, ClassicSpectrumBands> classicPeaks{};
         std::array<float, OscilloscopeSamples> oscilloscope{};
+        std::array<std::array<uint8_t, VisDataBytes>, 2> visSpectrum{};
+        std::array<std::array<uint8_t, VisDataBytes>, 2> visWaveform{};
         float vuLeft = 0.0f;
         float vuRight = 0.0f;
         float audioLevel = 0.0f;

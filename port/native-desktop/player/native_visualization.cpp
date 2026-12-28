@@ -45,6 +45,45 @@ float clampUnit(double value)
     if (!std::isfinite(value))
         return 0.0f;
     return static_cast<float>(std::clamp(value, 0.0, 1.0));
+void fillVisChannel(const std::vector<int16_t> &samples, int channels, int channel,
+                    std::array<uint8_t, 576> &spectrum, std::array<uint8_t, 576> &waveform)
+{
+    const int sourceChannel = std::min(channel, channels - 1);
+    auto highByte = [&](size_t frame) -> int {
+        const int16_t sample = samples[frame * static_cast<size_t>(channels) + static_cast<size_t>(sourceChannel)];
+        return static_cast<int8_t>(sample >> 8);
+    };
+
+    for (size_t frame = 0; frame < 576; ++frame)
+        waveform[frame] = static_cast<uint8_t>(highByte(frame));
+
+    std::array<std::complex<double>, 512> bins{};
+    double previousInput = 0.0;
+    double previousOutput = 0.0;
+    for (size_t i = 0; i < 512; ++i) {
+        const double input = static_cast<double>(highByte(64 + i));
+        const double filtered = input - previousInput + 0.99 * previousOutput;
+        previousInput = input;
+        previousOutput = filtered;
+        const double window = 0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / 511.0);
+        bins[i] = std::complex<double>(filtered * window, 0.0);
+    }
+    forwardRadix2(bins);
+
+    double last = 0.0;
+    size_t offset = 0;
+    for (size_t bin = 0; bin < 256; ++bin) {
+        const double magnitude = std::clamp(std::abs(bins[bin]) / 16.0, 0.0, 255.0);
+        const double average = (magnitude + last) / 2.0;
+        spectrum[offset++] = static_cast<uint8_t>(std::lround(average));
+        spectrum[offset++] = static_cast<uint8_t>(std::lround(magnitude));
+        last = magnitude;
+    }
+    while (offset < spectrum.size()) {
+        last *= 0.5;
+        spectrum[offset++] = static_cast<uint8_t>(std::lround(last));
+    }
+}
 }
 } // namespace
 
@@ -187,4 +226,9 @@ void NativeVisualization::analyze(const std::vector<int16_t> &samples, int chann
         m_state.classicSpectrum[index] = level;
         m_state.classicPeaks[index] = std::max(level, m_state.classicPeaks[index] * 0.94f);
     }
+
+    // The original VIS.H ABI takes two 576-byte channels of 8-bit spectrum
+    // and waveform data, separate from the Modern/skin floating-point arrays.
+    fillVisChannel(samples, channels, 0, m_state.visSpectrum[0], m_state.visWaveform[0]);
+    fillVisChannel(samples, channels, 1, m_state.visSpectrum[1], m_state.visWaveform[1]);
 }
