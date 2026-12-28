@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #define WINAMP_NATIVE_HOST_V1 1u
+#define WINAMP_NATIVE_METADATA_V1 1u
 
 typedef struct winamp_native_host_callbacks_v1 {
     uint32_t struct_size;
