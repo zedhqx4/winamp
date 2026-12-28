@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QList>
+#include <QPair>
 #include <QReadWriteLock>
 #include <QString>
 #include <QStringList>
@@ -21,6 +22,7 @@ public:
         int trackNumber = 0;
         int year = 0;
         qint64 lengthMs = 0;
+        qint64 indexedAtMs = 0;
     };
 
     using MetadataReader = std::function<QString(const QString &, const QString &)>;
