@@ -62,6 +62,8 @@ namespace {
 
 class WinampNativePlayer final : public QMainWindow, public qtWasabi::Host {
 public:
+    struct PlayStat { int count = 0; qint64 lastPlayedMs = 0; };
+
     struct Track {
         QString path;
         QString title;
@@ -1008,6 +1010,98 @@ private:
     using SetHostCallbacks = int (WINAMP_PLUGIN_CALL *)(const winamp_native_host_callbacks_v1 *);
     using GetMetadata = int (WINAMP_PLUGIN_CALL *)(const char *, const char *, char *, size_t);
 
+    static bool isLibraryAudioPath(const QString &path)
+    {
+        static const QStringList extensions = {
+            QStringLiteral("wav"), QStringLiteral("wave"), QStringLiteral("aiff"), QStringLiteral("aif"),
+            QStringLiteral("aifc"), QStringLiteral("au"), QStringLiteral("snd"), QStringLiteral("flac"),
+            QStringLiteral("ogg"), QStringLiteral("oga"), QStringLiteral("opus"), QStringLiteral("caf"),
+            QStringLiteral("w64"), QStringLiteral("rf64"), QStringLiteral("voc"), QStringLiteral("svx"),
+            QStringLiteral("ircam"), QStringLiteral("mat"), QStringLiteral("paf"), QStringLiteral("htk"),
+            QStringLiteral("sds"), QStringLiteral("avr"), QStringLiteral("sd2"), QStringLiteral("xi"),
+            QStringLiteral("mp3")
+        };
+        return extensions.contains(QFileInfo(path).suffix().toLower());
+    }
+
+    static MlTrackRow toMlTrackRow(const NativeMediaLibrary::Track &track)
+    {
+        MlTrackRow row;
+        row.artist = track.artist;
+        row.album = track.album;
+        row.title = track.title;
+        row.genre = track.genre;
+        row.track = track.trackNumber;
+        row.year = track.year;
+        row.lengthMs = track.lengthMs;
+        row.path = track.path;
+        return row;
+    }
+
+    QStringList libraryChildren(const QString &parent) const
+    {
+        if (parent.isEmpty()) {
+            QStringList roots;
+            for (const QString &root : m_libraryRoots)
+                if (QFileInfo(root).isDir()) roots.append(root);
+            return roots;
+        }
+        const QFileInfo parentInfo(parent);
+        if (!parentInfo.isDir()) return {};
+        const QDir directory(parent);
+        const QFileInfoList entries = directory.entryInfoList(
+            QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot | QDir::Readable | QDir::NoSymLinks,
+            QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+        QStringList result;
+        for (const QFileInfo &entry : entries) {
+            if (entry.isDir() || isLibraryAudioPath(entry.filePath()))
+                result.append(entry.absoluteFilePath());
+        }
+        return result;
+    }
+
+    void restartLibraryScan()
+    {
+        if (!m_getMetadata || m_libraryRoots.isEmpty()) {
+            m_library.stop();
+            return;
+        }
+        const auto reader = [this](const QString &path, const QString &field) -> QString {
+            const GetMetadata getter = m_getMetadata;
+            if (!getter) return {};
+            const QByteArray encodedPath = QFile::encodeName(path);
+            const QByteArray encodedField = field.toUtf8();
+            char value[2048] = {};
+            const int status = getter(encodedPath.constData(), encodedField.constData(), value, sizeof(value));
+            return status == 1 ? QString::fromUtf8(value).trimmed() : QString();
+        };
+        try {
+            m_library.startScan(m_libraryRoots, reader, [this](int count) {
+                QMetaObject::invokeMethod(this, [this, count] {
+                    m_libraryIndexedCount = count;
+                    if (m_classicView) m_classicView->update();
+                    if (QWidget *view = m_skin.widget()) view->update();
+                }, Qt::QueuedConnection);
+            });
+        } catch (...) {
+            m_libraryIndexedCount = m_library.trackCount();
+        }
+    }
+
+    void addLibraryRootDialog()
+    {
+        const QString folder = QFileDialog::getExistingDirectory(this, QStringLiteral("Add Media Library Folder"),
+            QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+        if (folder.isEmpty()) return;
+        const QString canonical = QFileInfo(folder).canonicalFilePath();
+        const QString path = canonical.isEmpty() ? QFileInfo(folder).absoluteFilePath() : canonical;
+        for (const QString &root : m_libraryRoots)
+            if (root == path) return;
+        m_libraryRoots.append(path);
+        savePreferences();
+        restartLibraryScan();
+    }
+
     static WinampNativePlayer *s_callbackTarget;
 
     struct BiquadCoefficients { double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0; };
@@ -1220,6 +1314,10 @@ private:
     Out_Module *m_output = nullptr;
     SetHostCallbacks m_setHostCallbacks = nullptr;
     GetMetadata m_getMetadata = nullptr;
+    NativeMediaLibrary m_library;
+    QStringList m_libraryRoots;
+    QHash<QString, PlayStat> m_playStats;
+    int m_libraryIndexedCount = 0;
     std::vector<Track> m_playlist;
     int m_currentRow = -1;
     bool m_inputInitialized = false;
