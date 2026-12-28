@@ -1,0 +1,486 @@
+#include "IN2.H"
+#include "OUT.H"
+#include "native_module.h"
+#include "native_plugin_host.h"
+
+#include <qtWasabi/Host.h>
+#include <qtWasabi/Skin.h>
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMainWindow>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QStandardPaths>
+#include <QTimer>
+#include <QUrl>
+
+#include <algorithm>
+#include <memory>
+#include <vector>
+
+#ifndef WINAMP_NATIVE_DEFAULT_PLUGIN_DIR
+#define WINAMP_NATIVE_DEFAULT_PLUGIN_DIR ""
+#endif
+
+namespace {
+
+class WinampNativePlayer final : public QMainWindow, public qtWasabi::Host {
+public:
+    struct Track {
+        QString path;
+        QString title;
+        qint64 durationMs = 0;
+    };
+
+    explicit WinampNativePlayer(QWidget *parent = nullptr)
+        : QMainWindow(parent), m_skin(this)
+    {
+        setWindowTitle(QStringLiteral("Winamp"));
+        setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
+        setAttribute(Qt::WA_TranslucentBackground, true);
+        m_refreshTimer.setInterval(40);
+        connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
+            if (QWidget *view = m_skin.widget())
+                view->update();
+        });
+    }
+
+    ~WinampNativePlayer() override
+    {
+        shutdown();
+    }
+
+    bool initialize(QString *error)
+    {
+        if (!loadNativePlugins(error))
+            return false;
+
+        m_output->Init();
+        if (m_input->Init() != IN_INIT_SUCCESS) {
+            if (error) *error = QStringLiteral("The native input plugin failed to initialize.");
+            shutdown();
+            return false;
+        }
+
+        m_input->outMod = m_output;
+        m_input->SetInfo = &WinampNativePlayer::setInfoCallback;
+        m_input->VSASetInfo = &WinampNativePlayer::setVisualInfoCallback;
+        m_input->SAVSAInit = &WinampNativePlayer::visualInitCallback;
+        m_input->SAVSADeInit = &WinampNativePlayer::visualDeinitCallback;
+        m_input->SAAddPCMData = &WinampNativePlayer::saPcmCallback;
+        m_input->VSAAddPCMData = &WinampNativePlayer::vsaPcmCallback;
+        m_input->dsp_isactive = nullptr;
+        m_input->dsp_dosamples = nullptr;
+
+        const winamp_native_host_callbacks_v1 callbacks = {
+            sizeof(winamp_native_host_callbacks_v1),
+            WINAMP_NATIVE_HOST_V1,
+            &WinampNativePlayer::inputEofCallback,
+            this
+        };
+        if (!m_setHostCallbacks || m_setHostCallbacks(&callbacks) != 0) {
+            if (error) *error = QStringLiteral("The input module does not expose the native host callback bridge.");
+            shutdown();
+            return false;
+        }
+
+        s_callbackTarget = this;
+        m_refreshTimer.start();
+        return true;
+    }
+
+    bool loadSkin(const QString &path, QString *error)
+    {
+        if (!m_skin.load(path)) {
+            if (error) *error = QStringLiteral("Could not load Winamp skin: %1").arg(path);
+            return false;
+        }
+        if (QWidget *view = m_skin.widget()) {
+            setCentralWidget(view);
+            resize(view->sizeHint());
+        }
+        setWindowTitle(m_skin.skinName().isEmpty() ? QStringLiteral("Winamp") : m_skin.skinName());
+        return true;
+    }
+
+    bool addTrack(const QString &path)
+    {
+        if (!m_input || path.isEmpty())
+            return false;
+        const QByteArray encoded = QFile::encodeName(path);
+        char title[GETFILEINFO_TITLE_LENGTH] = {};
+        int duration = -1;
+        m_input->GetFileInfo(encoded.constData(), title, &duration);
+        if (duration < 0)
+            return false;
+        Track track;
+        track.path = QFileInfo(path).absoluteFilePath();
+        track.title = QString::fromUtf8(title).trimmed();
+        if (track.title.isEmpty())
+            track.title = QFileInfo(path).fileName();
+        track.durationMs = duration;
+        m_playlist.push_back(std::move(track));
+        if (m_currentRow < 0)
+            m_currentRow = 0;
+        return true;
+    }
+
+    bool addTracks(const QStringList &paths)
+    {
+        bool added = false;
+        for (const QString &path : paths)
+            added = addTrack(path) || added;
+        return added;
+    }
+
+    bool playRow(int row)
+    {
+        if (!m_input || row < 0 || row >= static_cast<int>(m_playlist.size()))
+            return false;
+        if (m_isPlaying || m_isPaused)
+            m_input->Stop();
+        const QByteArray encoded = QFile::encodeName(m_playlist[static_cast<size_t>(row)].path);
+        if (m_input->Play(encoded.constData()) != 0)
+            return false;
+        m_currentRow = row;
+        m_isPlaying = true;
+        m_isPaused = false;
+        m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
+        m_durationMs = m_playlist[static_cast<size_t>(row)].durationMs;
+        return true;
+    }
+
+    void shutdown()
+    {
+        m_refreshTimer.stop();
+        if (m_input && m_inputInitialized) {
+            m_input->Stop();
+            m_input->Quit();
+            m_inputInitialized = false;
+        }
+        if (m_setHostCallbacks)
+            m_setHostCallbacks(nullptr);
+        if (m_output && m_outputInitialized) {
+            m_output->Quit();
+            m_outputInitialized = false;
+        }
+        s_callbackTarget = nullptr;
+        m_input = nullptr;
+        m_output = nullptr;
+        m_setHostCallbacks = nullptr;
+        if (m_inputHandle) {
+            winamp_native_module_close(m_inputHandle);
+            m_inputHandle = nullptr;
+        }
+        if (m_outputHandle) {
+            winamp_native_module_close(m_outputHandle);
+            m_outputHandle = nullptr;
+        }
+        m_isPlaying = false;
+        m_isPaused = false;
+    }
+
+    // qtWasabi::Host — playback state.
+    qint64 positionMs() const override
+    {
+        return m_input ? std::max(0, m_input->GetOutputTime()) : 0;
+    }
+    qint64 durationMs() const override { return m_durationMs; }
+    int bitrate() const override { return m_bitrate; }
+    int sampleRate() const override { return m_sampleRate; }
+    int channelCount() const override { return m_channels; }
+    int volume() const override { return m_volume; }
+    bool isPlaying() const override { return m_isPlaying; }
+    bool isPaused() const override { return m_isPaused; }
+    QString songTitle() const override { return m_currentTitle; }
+    QString songFilename() const override { return m_currentPath; }
+
+    QString playItemMetaData(const QString &field) const override
+    {
+        if (field.compare(QStringLiteral("title"), Qt::CaseInsensitive) == 0)
+            return m_currentTitle;
+        if (field.compare(QStringLiteral("filename"), Qt::CaseInsensitive) == 0)
+            return m_currentPath;
+        return {};
+    }
+
+    void play() override
+    {
+        if (m_isPaused) {
+            if (m_input) m_input->UnPause();
+            m_isPaused = false;
+            return;
+        }
+        if (m_isPlaying)
+            return;
+        if (m_currentRow < 0 && !m_playlist.empty())
+            m_currentRow = 0;
+        playRow(m_currentRow);
+    }
+
+    void pause() override
+    {
+        if (!m_input || !m_isPlaying)
+            return;
+        if (m_isPaused) {
+            m_input->UnPause();
+            m_isPaused = false;
+        } else {
+            m_input->Pause();
+            m_isPaused = true;
+        }
+    }
+
+    void stop() override
+    {
+        if (m_input && (m_isPlaying || m_isPaused))
+            m_input->Stop();
+        m_isPlaying = false;
+        m_isPaused = false;
+    }
+
+    void next() override
+    {
+        if (m_playlist.empty()) return;
+        const int nextRow = (m_currentRow + 1) % static_cast<int>(m_playlist.size());
+        playRow(nextRow);
+    }
+
+    void prev() override
+    {
+        if (m_playlist.empty()) return;
+        const int previousRow = m_currentRow <= 0
+            ? static_cast<int>(m_playlist.size()) - 1 : m_currentRow - 1;
+        playRow(previousRow);
+    }
+
+    void seekMs(qint64 ms) override
+    {
+        if (m_input && m_isPlaying)
+            m_input->SetOutputTime(static_cast<int>(std::clamp<qint64>(ms, 0, INT_MAX)));
+    }
+
+    void setVolume(int value) override
+    {
+        m_volume = std::clamp(value, 0, 100);
+        if (m_output)
+            m_output->SetVolume((m_volume * 255 + 50) / 100);
+    }
+
+    QUrl pickFile(QWidget *embedder = nullptr) override
+    {
+        const QString path = QFileDialog::getOpenFileName(embedder ? embedder : this,
+            QStringLiteral("Open audio file"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
+            QStringLiteral("Audio files (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf);;All files (*)"));
+        if (path.isEmpty()) return {};
+        if (addTrack(path)) {
+            const int row = static_cast<int>(m_playlist.size()) - 1;
+            playRow(row);
+        }
+        return QUrl::fromLocalFile(path);
+    }
+
+    bool close() override { QMainWindow::close(); return true; }
+    bool minimize() override { showMinimized(); return true; }
+    bool maximize() override { isMaximized() ? showNormal() : showMaximized(); return true; }
+
+    int playlistRowCount() const override { return static_cast<int>(m_playlist.size()); }
+    QString playlistRowText(int row) const override
+    {
+        return row >= 0 && row < playlistRowCount() ? m_playlist[static_cast<size_t>(row)].title : QString();
+    }
+    qint64 playlistRowDurationMs(int row) const override
+    {
+        return row >= 0 && row < playlistRowCount() ? m_playlist[static_cast<size_t>(row)].durationMs : 0;
+    }
+    int playlistCurrentRow() const override { return m_currentRow; }
+    void playlistSetCurrentRow(int row) override
+    {
+        if (row >= 0 && row < playlistRowCount()) m_currentRow = row;
+    }
+    void playlistPlayRow(int row) override { playRow(row); }
+    void mlPlayTracks(const QList<QString> &paths, int startRow, bool enqueueOnly) override
+    {
+        int firstNew = static_cast<int>(m_playlist.size());
+        for (const QString &path : paths) addTrack(path);
+        if (!enqueueOnly && !paths.isEmpty())
+            playRow(std::clamp(firstNew + startRow, 0, static_cast<int>(m_playlist.size()) - 1));
+    }
+
+private:
+    using GetInputModule = In_Module *(WINAMP_PLUGIN_CALL *)(void);
+    using GetOutputModule = Out_Module *(WINAMP_PLUGIN_CALL *)(void);
+    using SetHostCallbacks = int (WINAMP_PLUGIN_CALL *)(const winamp_native_host_callbacks_v1 *);
+
+    static WinampNativePlayer *s_callbackTarget;
+
+    static void WINAMP_PLUGIN_CALL inputEofCallback(void *context)
+    {
+        auto *self = static_cast<WinampNativePlayer *>(context);
+        if (!self) return;
+        QMetaObject::invokeMethod(self, [self] {
+            self->m_isPlaying = false;
+            self->m_isPaused = false;
+            if (QWidget *view = self->m_skin.widget()) view->update();
+        }, Qt::QueuedConnection);
+    }
+
+    static void WINAMP_PLUGIN_CALL setInfoCallback(int bitrate, int sampleRateKHz, int stereo, int)
+    {
+        if (!s_callbackTarget) return;
+        s_callbackTarget->m_bitrate = std::max(0, bitrate);
+        s_callbackTarget->m_sampleRate = std::max(0, sampleRateKHz) * 1000;
+        s_callbackTarget->m_channels = stereo ? 2 : 1;
+    }
+
+    static void WINAMP_PLUGIN_CALL setVisualInfoCallback(int sampleRate, int channels)
+    {
+        if (!s_callbackTarget) return;
+        s_callbackTarget->m_sampleRate = std::max(0, sampleRate);
+        s_callbackTarget->m_channels = std::max(0, channels);
+    }
+
+    static void WINAMP_PLUGIN_CALL visualInitCallback(int, int) {}
+    static void WINAMP_PLUGIN_CALL visualDeinitCallback() {}
+    static void WINAMP_PLUGIN_CALL saPcmCallback(void *, int, int, int) {}
+    static void WINAMP_PLUGIN_CALL vsaPcmCallback(void *, int, int, int) {}
+
+    QStringList pluginDirectories() const
+    {
+        QStringList dirs;
+        const QString env = qEnvironmentVariable("WINAMP_PLUGIN_DIR");
+        if (!env.isEmpty()) dirs.append(env);
+        const QString appDir = QCoreApplication::applicationDirPath();
+        dirs << appDir
+             << QDir(appDir).absoluteFilePath(QStringLiteral("../lib/winamp/plugins"))
+             << QDir(appDir).absoluteFilePath(QStringLiteral("../lib64/winamp/plugins"));
+        const QString configured = QString::fromUtf8(WINAMP_NATIVE_DEFAULT_PLUGIN_DIR);
+        if (!configured.isEmpty()) dirs.append(configured);
+        dirs.removeDuplicates();
+        return dirs;
+    }
+
+    QString findPlugin(const QString &baseName) const
+    {
+        const QStringList dirs = pluginDirectories();
+        for (const QString &dirPath : dirs) {
+            const QDir dir(dirPath);
+            if (!dir.exists()) continue;
+            const QFileInfoList entries = dir.entryInfoList({baseName + QStringLiteral("*")}, QDir::Files, QDir::Name);
+            for (const QFileInfo &entry : entries) {
+                if (QLibrary::isLibrary(entry.absoluteFilePath()))
+                    return entry.absoluteFilePath();
+            }
+        }
+        return {};
+    }
+
+    bool loadNativePlugins(QString *error)
+    {
+        const QString inputPath = findPlugin(QStringLiteral("in_sndfile"));
+        const QString outputPath = findPlugin(QStringLiteral("out_sdl3"));
+        if (inputPath.isEmpty() || outputPath.isEmpty()) {
+            if (error) *error = QStringLiteral("Native plugins not found. Expected in_sndfile and out_sdl3 in WINAMP_PLUGIN_DIR or beside the player.");
+            return false;
+        }
+
+        char loaderError[512] = {};
+        const QByteArray outputEncoded = QFile::encodeName(outputPath);
+        if (winamp_native_module_open(outputEncoded.constData(), &m_outputHandle, loaderError, sizeof(loaderError)) != 0) {
+            if (error) *error = QString::fromLocal8Bit(loaderError);
+            return false;
+        }
+        const QByteArray inputEncoded = QFile::encodeName(inputPath);
+        if (winamp_native_module_open(inputEncoded.constData(), &m_inputHandle, loaderError, sizeof(loaderError)) != 0) {
+            if (error) *error = QString::fromLocal8Bit(loaderError);
+            return false;
+        }
+
+        auto getOutput = reinterpret_cast<GetOutputModule>(winamp_native_module_symbol(m_outputHandle, "winampGetOutModule", loaderError, sizeof(loaderError)));
+        auto getInput = reinterpret_cast<GetInputModule>(winamp_native_module_symbol(m_inputHandle, "winampGetInModule2", loaderError, sizeof(loaderError)));
+        m_setHostCallbacks = reinterpret_cast<SetHostCallbacks>(winamp_native_module_symbol(m_inputHandle, "winampNativeSetHostCallbacksV1", loaderError, sizeof(loaderError)));
+        if (!getOutput || !getInput || !m_setHostCallbacks) {
+            if (error) *error = QString::fromLocal8Bit(loaderError[0] ? loaderError : "Native plugins have an incomplete Winamp ABI.");
+            return false;
+        }
+
+        m_output = getOutput();
+        m_input = getInput();
+        if (!m_output || !m_input || m_output->version != OUT_VER || m_input->version != IN_VER_RET) {
+            if (error) *error = QStringLiteral("Native plugins report an incompatible Winamp module ABI version.");
+            return false;
+        }
+        m_output->Init();
+        m_outputInitialized = true;
+        return true;
+    }
+
+    qtWasabi::Skin m_skin;
+    QTimer m_refreshTimer;
+    winamp_native_module *m_inputHandle = nullptr;
+    winamp_native_module *m_outputHandle = nullptr;
+    In_Module *m_input = nullptr;
+    Out_Module *m_output = nullptr;
+    SetHostCallbacks m_setHostCallbacks = nullptr;
+    std::vector<Track> m_playlist;
+    int m_currentRow = -1;
+    bool m_inputInitialized = false;
+    bool m_outputInitialized = false;
+    bool m_isPlaying = false;
+    bool m_isPaused = false;
+    int m_volume = 100;
+    int m_bitrate = 0;
+    int m_sampleRate = 0;
+    int m_channels = 0;
+    qint64 m_durationMs = 0;
+    QString m_currentTitle;
+    QString m_currentPath;
+};
+
+WinampNativePlayer *WinampNativePlayer::s_callbackTarget = nullptr;
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("Winamp"));
+    QCoreApplication::setOrganizationName(QStringLiteral("Nullsoft"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Native Winamp player using the original input/output module ABI and Wasabi/Maki skins"));
+    parser.addHelpOption();
+    QCommandLineOption skinOption({QStringLiteral("s"), QStringLiteral("skin")}, QStringLiteral("Winamp Modern .wal skin or unpacked skin directory"), QStringLiteral("path"));
+    parser.addOption(skinOption);
+    parser.addPositionalArgument(QStringLiteral("audio"), QStringLiteral("Audio files to add to the playlist"), QStringLiteral("[audio ...]"));
+    parser.process(app);
+
+    WinampNativePlayer player;
+    QString error;
+    if (!player.initialize(&error)) {
+        QMessageBox::critical(nullptr, QStringLiteral("Winamp startup failed"), error);
+        return 1;
+    }
+
+    QString skinPath = parser.value(skinOption);
+    if (skinPath.isEmpty()) {
+        skinPath = QFileDialog::getOpenFileName(nullptr, QStringLiteral("Select a Winamp skin"),
+            QStandardPaths::writableLocation(QStandardPaths::HomeLocation),
+            QStringLiteral("Winamp skins (*.wal);;All files (*)"));
+    }
+    if (skinPath.isEmpty())
+        return 0;
+    if (!player.loadSkin(skinPath, &error)) {
+        QMessageBox::critical(nullptr, QStringLiteral("Skin load failed"), error);
+        return 1;
+    }
+    player.addTracks(parser.positionalArguments());
+    player.show();
+    if (player.playlistRowCount() > 0)
+        player.playlistPlayRow(0);
+    return app.exec();
+}
