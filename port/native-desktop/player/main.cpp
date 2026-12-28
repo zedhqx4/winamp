@@ -12,6 +12,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QShortcut>
+#include <QSettings>
 #include <QKeySequence>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -60,6 +61,7 @@ public:
         installPlaybackShortcuts();
         for (auto &band : m_eqBands)
             band.store(31, std::memory_order_relaxed);
+        loadPreferences();
         m_refreshTimer.setInterval(40);
         connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
             if (QWidget *view = m_skin.widget())
@@ -114,6 +116,7 @@ public:
         }
 
         s_callbackTarget = this;
+        restorePlaylist();
         m_refreshTimer.start();
         return true;
     }
@@ -133,6 +136,7 @@ public:
             m_classicView = view;
             setCentralWidget(view);
             resize(view->sizeHint());
+            m_lastSkinPath = path;
             setWindowTitle(QStringLiteral("Winamp"));
             return true;
         }
@@ -150,6 +154,7 @@ public:
             m_classicView = view;
             setCentralWidget(view);
             resize(view->sizeHint());
+            m_lastSkinPath = path;
             setWindowTitle(QFileInfo(path).completeBaseName());
             return true;
         }
@@ -163,6 +168,7 @@ public:
             setCentralWidget(view);
             resize(view->sizeHint());
         }
+        m_lastSkinPath = path;
         setWindowTitle(m_skin.skinName().isEmpty() ? QStringLiteral("Winamp") : m_skin.skinName());
         return true;
     }
@@ -191,6 +197,7 @@ public:
         if (action.compare(QStringLiteral("PAN"), Qt::CaseInsensitive) == 0) {
             m_pan = std::clamp(static_cast<int>(std::lround(value * 256.0 - 128.0)), -128, 128);
             if (m_output) m_output->SetPan(m_pan);
+            if (m_input) m_input->SetPan(m_pan);
             if (m_classicView) m_classicView->update();
             return;
         }
@@ -265,6 +272,8 @@ public:
         const QByteArray encoded = QFile::encodeName(m_playlist[static_cast<size_t>(row)].path);
         if (m_input->Play(encoded.constData()) != 0)
             return false;
+        m_output->SetVolume((m_volume * 255 + 50) / 100);
+        m_output->SetPan(m_pan);
         m_currentRow = row;
         m_currentPath = m_playlist[static_cast<size_t>(row)].path;
         m_isPlaying = true;
@@ -279,6 +288,7 @@ public:
     void shutdown()
     {
         m_refreshTimer.stop();
+        if (!m_preferencesSaved) { savePreferences(); m_preferencesSaved = true; }
         if (m_input && m_inputInitialized) {
             m_input->Stop();
             m_input->Quit();
@@ -394,6 +404,9 @@ public:
         m_volume = std::clamp(value, 0, 100);
         if (m_output)
             m_output->SetVolume((m_volume * 255 + 50) / 100);
+        if (m_input)
+            m_input->SetVolume((m_volume * 255 + 50) / 100);
+        if (m_classicView) m_classicView->update();
     }
 
     QUrl pickFile(QWidget *embedder = nullptr) override
@@ -409,6 +422,56 @@ public:
         return QUrl::fromLocalFile(path);
     }
 
+    QString lastSkinPath() const { return m_lastSkinPath; }
+
+    void loadPreferences()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Nullsoft"), QStringLiteral("Winamp"));
+        m_volume = std::clamp(settings.value(QStringLiteral("audio/volume"), 100).toInt(), 0, 100);
+        m_pan = std::clamp(settings.value(QStringLiteral("audio/pan"), 0).toInt(), -128, 128);
+        m_eqEnabled.store(settings.value(QStringLiteral("equalizer/enabled"), false).toBool(), std::memory_order_relaxed);
+        for (int band = 0; band <= 10; ++band) {
+            const QString key = QStringLiteral("equalizer/band%1").arg(band);
+            m_eqBands[static_cast<size_t>(band)].store(std::clamp(settings.value(key, 31).toInt(), 0, 64), std::memory_order_relaxed);
+        }
+        m_lastSkinPath = settings.value(QStringLiteral("ui/skin")).toString();
+        m_savedCurrentRow = settings.value(QStringLiteral("playlistCurrentRow"), 0).toInt();
+        const int count = settings.beginReadArray(QStringLiteral("playlist"));
+        for (int i = 0; i < count; ++i) {
+            settings.setArrayIndex(i);
+            const QString path = settings.value(QStringLiteral("path")).toString();
+            if (!path.isEmpty()) m_restorePlaylistPaths.append(path);
+        }
+        settings.endArray();
+    }
+
+    void restorePlaylist()
+    {
+        for (const QString &path : std::as_const(m_restorePlaylistPaths))
+            addTrack(path);
+        m_restorePlaylistPaths.clear();
+        if (m_playlist.empty()) m_currentRow = -1;
+        else m_currentRow = std::clamp(m_savedCurrentRow, 0, static_cast<int>(m_playlist.size()) - 1);
+    }
+
+    void savePreferences()
+    {
+        QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Nullsoft"), QStringLiteral("Winamp"));
+        settings.setValue(QStringLiteral("audio/volume"), m_volume);
+        settings.setValue(QStringLiteral("audio/pan"), m_pan);
+        settings.setValue(QStringLiteral("equalizer/enabled"), m_eqEnabled.load(std::memory_order_relaxed));
+        for (int band = 0; band <= 10; ++band)
+            settings.setValue(QStringLiteral("equalizer/band%1").arg(band), m_eqBands[static_cast<size_t>(band)].load(std::memory_order_relaxed));
+        settings.setValue(QStringLiteral("ui/skin"), m_lastSkinPath);
+        settings.setValue(QStringLiteral("playlistCurrentRow"), m_currentRow);
+        settings.beginWriteArray(QStringLiteral("playlist"), static_cast<int>(m_playlist.size()));
+        for (int i = 0; i < static_cast<int>(m_playlist.size()); ++i) {
+            settings.setArrayIndex(i);
+            settings.setValue(QStringLiteral("path"), m_playlist[static_cast<size_t>(i)].path);
+        }
+        settings.endArray();
+        settings.sync();
+    }
     void installPlaybackShortcuts()
     {
         const auto bind = [this](int key, std::function<void()> action) {
@@ -787,6 +850,10 @@ private:
     qint64 m_durationMs = 0;
     QString m_currentTitle;
     QString m_currentPath;
+    QString m_lastSkinPath;
+    QStringList m_restorePlaylistPaths;
+    int m_savedCurrentRow = 0;
+    bool m_preferencesSaved = false;
     QHash<QString, QString> m_currentMetadata;
     qint64 m_currentDuration = 0;
 };
