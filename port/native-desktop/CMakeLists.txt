@@ -144,6 +144,12 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
     find_package(Qt6 6.6 QUIET COMPONENTS Core Gui Widgets Quick Qml)
     if(Qt6_FOUND AND TARGET in_sndfile AND TARGET out_sdl3)
         find_package(LibArchive REQUIRED)
+        add_library(winamp_native_media_library STATIC
+            player/native_media_library.cpp
+            player/native_media_library.h
+        )
+        target_compile_features(winamp_native_media_library PUBLIC cxx_std_20)
+        target_link_libraries(winamp_native_media_library PUBLIC Qt6::Core Threads::Threads)
         include(FetchContent)
         set(QTWASABI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
         set(QTWASABI_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -170,6 +176,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
         target_link_libraries(winamp_native_player PRIVATE
             qtWasabi::qtWasabi
             winamp_native_module
+            winamp_native_media_library
             Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Qml
             LibArchive::LibArchive
         )
@@ -213,6 +220,13 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
     endif()
 endif()
 if(BUILD_TESTING)
+    if(TARGET winamp_native_media_library)
+        add_executable(winamp_native_media_library_test
+            tests/native_media_library_test.cpp
+        )
+        target_link_libraries(winamp_native_media_library_test PRIVATE winamp_native_media_library Qt6::Core)
+        add_test(NAME native_media_library_scan COMMAND winamp_native_media_library_test)
+    endif()
     add_executable(winamp_native_plugin_headers_smoke
         tests/plugin_headers_smoke.c
     )
