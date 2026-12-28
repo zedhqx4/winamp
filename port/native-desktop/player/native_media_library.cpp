@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QReadLocker>
 #include <QWriteLocker>
+#include <QDateTime>
 
 #include <algorithm>
 #include <utility>
@@ -19,7 +20,12 @@ void NativeMediaLibrary::startScan(const QStringList &roots, MetadataReader meta
     stop();
     m_cancel.store(false, std::memory_order_release);
     m_scanning.store(true, std::memory_order_release);
-    m_worker = std::thread(&NativeMediaLibrary::scanWorker, this, roots, std::move(metadataReader), std::move(completion));
+    try {
+        m_worker = std::thread(&NativeMediaLibrary::scanWorker, this, roots, std::move(metadataReader), std::move(completion));
+    } catch (...) {
+        m_scanning.store(false, std::memory_order_release);
+        throw;
+    }
 }
 
 void NativeMediaLibrary::stop()
@@ -97,6 +103,7 @@ void NativeMediaLibrary::scanWorker(QStringList roots, MetadataReader metadataRe
 
             Track track;
             track.path = QFileInfo(path).absoluteFilePath();
+            track.indexedAtMs = QDateTime::currentMSecsSinceEpoch();
             const auto read = [&metadataReader, &path](const QString &field) {
                 return metadataReader ? metadataReader(path, field) : QString();
             };
