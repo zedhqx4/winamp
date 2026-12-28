@@ -1,6 +1,7 @@
 #include "native_image.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
