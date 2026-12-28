@@ -102,7 +102,7 @@ int main(int argc, char **argv)
 
     Out_Module *output = get_output();
     In_Module *input = get_input();
-    if (!output || !input || output->version != OUT_VER || input->version != IN_VER_RET
+    if (!output || !input || output->version != OUT_VER || input->version != static_cast<int>(static_cast<uint32_t>(IN_VER_RET))
         || input->IsOurFile(wave_path.c_str()) == 0) {
         winamp_native_module_close(input_handle);
         winamp_native_module_close(output_handle);
