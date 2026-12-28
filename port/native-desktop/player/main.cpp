@@ -39,6 +39,7 @@
 #include <climits>
 #include <memory>
 #include <vector>
+#include <utility>
 
 namespace {
 
@@ -886,6 +887,8 @@ int main(int argc, char **argv)
     QString skinPath = parser.value(skinOption);
     if (skinPath.isEmpty())
         skinPath = qEnvironmentVariable("WINAMP_SKIN");
+    if (skinPath.isEmpty() && !player.lastSkinPath().isEmpty() && QFileInfo::exists(player.lastSkinPath()))
+        skinPath = player.lastSkinPath();
     if (!player.loadSkin(skinPath, &error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Skin load failed"), error);
         return 1;
@@ -893,6 +896,6 @@ int main(int argc, char **argv)
     player.addTracks(parser.positionalArguments());
     player.show();
     if (player.playlistRowCount() > 0)
-        player.playlistPlayRow(0);
+        player.playlistPlayRow(std::clamp(player.playlistCurrentRow(), 0, player.playlistRowCount() - 1));
     return app.exec();
 }
