@@ -467,8 +467,7 @@ private:
 
     void resetEqState()
     {
-        for (auto &band : m_eqState)
-            for (auto &channel : band) channel = {};
+        m_eqResetPending.store(true, std::memory_order_release);
     }
 
     static int WINAMP_PLUGIN_CALL dspIsActiveCallback()
@@ -488,6 +487,10 @@ private:
             return frames;
 
         static constexpr double frequencies[10] = {60.0, 170.0, 310.0, 600.0, 1000.0, 3000.0, 6000.0, 12000.0, 14000.0, 16000.0};
+        if (m_eqResetPending.exchange(false, std::memory_order_acq_rel)) {
+            for (auto &band : m_eqState)
+                for (auto &channel : band) channel = {};
+        }
         std::array<BiquadCoefficients, 10> coefficients = {};
         const int preampValue = m_eqBands[0].load(std::memory_order_relaxed);
         const double preampDb = (31.0 - preampValue) * (12.0 / 31.0);
@@ -649,6 +652,7 @@ private:
     int m_volume = 100;
     int m_pan = 0;
     std::atomic<bool> m_eqEnabled{false};
+    std::atomic<bool> m_eqResetPending{true};
     std::array<std::atomic<int>, 11> m_eqBands{};
     std::array<std::array<BiquadState, 8>, 10> m_eqState{};
     int m_bitrate = 0;
