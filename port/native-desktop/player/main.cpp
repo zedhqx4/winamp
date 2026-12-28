@@ -2,6 +2,7 @@
 #include "OUT.H"
 #include "native_module.h"
 #include "native_plugin_host.h"
+#include "classic_skin_view.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -18,6 +19,7 @@
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QStandardPaths>
+#include <QPointer>
 #include <QTimer>
 #include <QUrl>
 
@@ -46,6 +48,8 @@ public:
         connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
             if (QWidget *view = m_skin.widget())
                 view->update();
+            if (m_classicView)
+                m_classicView->update();
         });
     }
 
@@ -96,16 +100,55 @@ public:
 
     bool loadSkin(const QString &path, QString *error)
     {
+        const QString suffix = QFileInfo(path).suffix();
+        if (suffix.compare(QStringLiteral("wsz"), Qt::CaseInsensitive) == 0
+            || suffix.compare(QStringLiteral("zip"), Qt::CaseInsensitive) == 0) {
+            auto *view = new ClassicSkinView(this);
+            if (!view->loadWsz(path, error)) {
+                delete view;
+                return false;
+            }
+            view->setAuxiliaryCallbacks(
+                [this] { showEqualizer(); },
+                [this] { showPlaylist(); });
+            m_classicView = view;
+            setCentralWidget(view);
+            resize(view->sizeHint());
+            setWindowTitle(QFileInfo(path).completeBaseName());
+            return true;
+        }
+
         if (!m_skin.load(path)) {
-            if (error) *error = QStringLiteral("Could not load Winamp skin: %1").arg(path);
+            if (error) *error = QStringLiteral("Could not load Winamp Modern skin: %1").arg(path);
             return false;
         }
         if (QWidget *view = m_skin.widget()) {
+            m_classicView = nullptr;
             setCentralWidget(view);
             resize(view->sizeHint());
         }
         setWindowTitle(m_skin.skinName().isEmpty() ? QStringLiteral("Winamp") : m_skin.skinName());
         return true;
+    }
+
+    double sliderPosition(const QString &action) const override
+    {
+        if (action.compare(QStringLiteral("PAN"), Qt::CaseInsensitive) == 0)
+            return (static_cast<double>(m_pan) + 128.0) / 256.0;
+        return qtWasabi::Host::sliderPosition(action);
+    }
+
+    void setSliderPosition(const QString &action, double value) override
+    {
+        if (action.compare(QStringLiteral("PAN"), Qt::CaseInsensitive) == 0) {
+            m_pan = std::clamp(static_cast<int>(std::lround(value * 256.0 - 128.0)), -128, 128);
+            if (m_output)
+                m_output->SetPan(m_pan);
+            if (m_classicView)
+                m_classicView->update();
+            return;
+        }
+        qtWasabi::Host::setSliderPosition(action, value);
     }
 
     bool addTrack(const QString &path)
@@ -277,7 +320,7 @@ public:
     {
         const QString path = QFileDialog::getOpenFileName(embedder ? embedder : this,
             QStringLiteral("Open audio file"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
-            QStringLiteral("Audio files (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf);;All files (*)"));
+            QStringLiteral("Audio files (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf);;Winamp skins (*.wsz *.wal);;All files (*)"));
         if (path.isEmpty()) return {};
         if (addTrack(path)) {
             const int row = static_cast<int>(m_playlist.size()) - 1;
@@ -285,6 +328,9 @@ public:
         }
         return QUrl::fromLocalFile(path);
     }
+
+    void showEqualizer() { /* The native EQ window is the next classic window to port. */ }
+    void showPlaylist() { /* The native playlist editor is the next classic window to port. */ }
 
     bool close() override { QMainWindow::close(); return true; }
     bool minimize() override { showMinimized(); return true; }
@@ -420,6 +466,7 @@ private:
     }
 
     qtWasabi::Skin m_skin;
+    QPointer<ClassicSkinView> m_classicView;
     QTimer m_refreshTimer;
     winamp_native_module *m_inputHandle = nullptr;
     winamp_native_module *m_outputHandle = nullptr;
@@ -433,6 +480,7 @@ private:
     bool m_isPlaying = false;
     bool m_isPaused = false;
     int m_volume = 100;
+    int m_pan = 0;
     int m_bitrate = 0;
     int m_sampleRate = 0;
     int m_channels = 0;
@@ -454,7 +502,7 @@ int main(int argc, char **argv)
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Native Winamp player using the original input/output module ABI and Wasabi/Maki skins"));
     parser.addHelpOption();
-    QCommandLineOption skinOption({QStringLiteral("s"), QStringLiteral("skin")}, QStringLiteral("Winamp Modern .wal skin or unpacked skin directory"), QStringLiteral("path"));
+    QCommandLineOption skinOption({QStringLiteral("s"), QStringLiteral("skin")}, QStringLiteral("Classic .wsz/.zip or Modern .wal skin"), QStringLiteral("path"));
     parser.addOption(skinOption);
     parser.addPositionalArgument(QStringLiteral("audio"), QStringLiteral("Audio files to add to the playlist"), QStringLiteral("[audio ...]"));
     parser.process(app);
@@ -470,7 +518,7 @@ int main(int argc, char **argv)
     if (skinPath.isEmpty()) {
         skinPath = QFileDialog::getOpenFileName(nullptr, QStringLiteral("Select a Winamp skin"),
             QStandardPaths::writableLocation(QStandardPaths::HomeLocation),
-            QStringLiteral("Winamp skins (*.wal);;All files (*)"));
+            QStringLiteral("Winamp skins (*.wsz *.wal *.zip);;All files (*)"));
     }
     if (skinPath.isEmpty())
         return 0;
