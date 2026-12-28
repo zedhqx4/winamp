@@ -71,6 +71,12 @@ jobs:
           brew install cmake ninja pkg-config sdl3 libsndfile
           echo "CMAKE_PREFIX_PATH=$(brew --prefix sdl3)" >> "$GITHUB_ENV"
 
+      - name: Install Qt 6.8
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtdeclarative'
+          cache: true
       - name: Configure native Winamp core and SDL3 output
         run: >-
           cmake -S port/native-desktop -B build/native-desktop -G Ninja
