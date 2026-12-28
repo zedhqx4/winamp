@@ -150,7 +150,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
         set(QTWASABI_BUILD_PLUGINS OFF CACHE BOOL "" FORCE)
         set(WASABI_SRC_DIR "${WINAMP_SOURCE_ROOT}/Src" CACHE PATH "User-supplied original Winamp Wasabi source" FORCE)
         FetchContent_Declare(qtWasabi
-            GIT_REPOSITORY https://github.com/kleberbaum/qtWasabi.git
+            GIT_REPOSITORY https://github.com/qtWasabi/qtWasabi.git
             GIT_TAG 117eeb26a3dab049c3aa5c543a19c3f16d1c3fcf
             GIT_SHALLOW FALSE
         )
