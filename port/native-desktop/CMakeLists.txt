@@ -228,6 +228,15 @@ if(BUILD_TESTING)
         target_link_libraries(winamp_native_media_library_test PRIVATE winamp_native_media_library Qt6::Core)
         add_test(NAME native_media_library_scan COMMAND winamp_native_media_library_test)
     endif()
+    if(TARGET winamp_native_player)
+        add_executable(winamp_native_player_smoke
+            tests/native_player_smoke.cpp
+        )
+        target_link_libraries(winamp_native_player_smoke PRIVATE Qt6::Core)
+        add_test(NAME native_player_headless_playback
+            COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player>
+        )
+    endif()
     add_executable(winamp_native_plugin_headers_smoke
         tests/plugin_headers_smoke.c
     )

@@ -1,0 +1,119 @@
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QTemporaryDir>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+
+namespace {
+void appendU16(QByteArray &bytes, uint16_t value)
+{
+    bytes.append(static_cast<char>(value & 0xffu));
+    bytes.append(static_cast<char>((value >> 8) & 0xffu));
+}
+
+void appendU32(QByteArray &bytes, uint32_t value)
+{
+    bytes.append(static_cast<char>(value & 0xffu));
+    bytes.append(static_cast<char>((value >> 8) & 0xffu));
+    bytes.append(static_cast<char>((value >> 16) & 0xffu));
+    bytes.append(static_cast<char>((value >> 24) & 0xffu));
+}
+
+bool createWave(const QString &path)
+{
+    constexpr uint32_t sampleRate = 44100;
+    constexpr uint32_t frames = 22050;
+    constexpr uint32_t channels = 2;
+    constexpr uint32_t dataBytes = frames * channels * 2;
+
+    QByteArray wave;
+    wave.reserve(static_cast<qsizetype>(44 + dataBytes));
+    wave.append("RIFF", 4);
+    appendU32(wave, 36u + dataBytes);
+    wave.append("WAVEfmt ", 8);
+    appendU32(wave, 16);
+    appendU16(wave, 1);
+    appendU16(wave, static_cast<uint16_t>(channels));
+    appendU32(wave, sampleRate);
+    appendU32(wave, sampleRate * channels * 2);
+    appendU16(wave, static_cast<uint16_t>(channels * 2));
+    appendU16(wave, 16);
+    wave.append("data", 4);
+    appendU32(wave, dataBytes);
+
+    constexpr double pi = 3.14159265358979323846;
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+        const double phase = 2.0 * pi * 440.0 * static_cast<double>(frame) / sampleRate;
+        const int16_t sample = static_cast<int16_t>(std::lround(std::sin(phase) * 9000.0));
+        const uint16_t bits = static_cast<uint16_t>(sample);
+        appendU16(wave, bits);
+        appendU16(wave, bits);
+    }
+
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return false;
+    const bool written = file.write(wave) == wave.size();
+    file.close();
+    return written;
+}
+
+int fail(const char *message, const QByteArray &details = {})
+{
+    std::fprintf(stderr, "FAIL: %s\n", message);
+    if (!details.isEmpty())
+        std::fprintf(stderr, "%s\n", details.constData());
+    return 1;
+}
+}
+
+int main(int argc, char **argv)
+{
+    QCoreApplication app(argc, argv);
+    if (argc != 2)
+        return fail("Expected the path to the native Winamp player executable");
+
+    QTemporaryDir temporary;
+    if (!temporary.isValid())
+        return fail("Could not create an isolated native-player test directory");
+    const QString home = temporary.filePath(QStringLiteral("home"));
+    const QString config = temporary.filePath(QStringLiteral("config"));
+    if (!QDir().mkpath(home) || !QDir().mkpath(config))
+        return fail("Could not create isolated preferences directories");
+
+    const QString wavePath = temporary.filePath(QStringLiteral("native-player-smoke.wav"));
+    if (!createWave(wavePath))
+        return fail("Could not create the WAV fixture");
+
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("HOME"), home);
+    environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config);
+    environment.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+    environment.insert(QStringLiteral("SDL_AUDIO_DRIVER"), QStringLiteral("dummy"));
+    environment.insert(QStringLiteral("WINAMP_PLUGIN_DIR"), QFileInfo(QString::fromLocal8Bit(argv[1])).absolutePath());
+    environment.remove(QStringLiteral("WINAMP_SKIN"));
+
+    QProcess player;
+    player.setProcessEnvironment(environment);
+    player.setProcessChannelMode(QProcess::MergedChannels);
+    player.start(QString::fromLocal8Bit(argv[1]), {QStringLiteral("--self-test"), wavePath});
+    if (!player.waitForStarted(10000))
+        return fail("Native Winamp player did not start", player.readAll());
+    if (!player.waitForFinished(20000)) {
+        player.kill();
+        player.waitForFinished(5000);
+        return fail("Native Winamp player did not reach EOF within 20 seconds", player.readAll());
+    }
+    const QByteArray output = player.readAll();
+    if (player.exitStatus() != QProcess::NormalExit || player.exitCode() != 0)
+        return fail("Native Winamp player failed its headless playback smoke test", output);
+
+    std::puts("Native Winamp player startup, classic skin, input/output plugins, playback and EOF test passed.");
+    return 0;
+}

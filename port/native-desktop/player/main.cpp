@@ -136,7 +136,8 @@ public:
 
         s_callbackTarget = this;
         restorePlaylist();
-        restartLibraryScan();
+        if (!m_selfTestMode)
+            restartLibraryScan();
         m_refreshTimer.start();
         return true;
     }
@@ -477,6 +478,8 @@ public:
     }
 
     QString lastSkinPath() const { return m_lastSkinPath; }
+    void setSelfTestMode(bool enabled) { m_selfTestMode = enabled; }
+    bool selfTestPassed() const { return m_selfTestPassed; }
 
     void loadPreferences()
     {
@@ -1222,6 +1225,11 @@ private:
         QMetaObject::invokeMethod(self, [self] {
             self->m_isPlaying = false;
             self->m_isPaused = false;
+            if (self->m_selfTestMode) {
+                self->m_selfTestPassed = true;
+                QCoreApplication::quit();
+                return;
+            }
             self->next();
             if (QWidget *view = self->m_skin.widget()) view->update();
         }, Qt::QueuedConnection);
@@ -1371,6 +1379,8 @@ private:
     QStringList m_restorePlaylistPaths;
     int m_savedCurrentRow = 0;
     bool m_preferencesSaved = false;
+    bool m_selfTestMode = false;
+    bool m_selfTestPassed = false;
     QHash<QString, QString> m_currentMetadata;
     qint64 m_currentDuration = 0;
 };
@@ -1389,11 +1399,15 @@ int main(int argc, char **argv)
     parser.setApplicationDescription(QStringLiteral("Native Winamp player using the original input/output module ABI and Wasabi/Maki skins"));
     parser.addHelpOption();
     QCommandLineOption skinOption({QStringLiteral("s"), QStringLiteral("skin")}, QStringLiteral("Classic .wsz/.zip or Modern .wal skin"), QStringLiteral("path"));
+    QCommandLineOption selfTestOption(QStringLiteral("self-test"), QStringLiteral("Run one supplied track to EOF and exit with a test result."));
     parser.addOption(skinOption);
+    parser.addOption(selfTestOption);
     parser.addPositionalArgument(QStringLiteral("audio"), QStringLiteral("Audio files to add to the playlist"), QStringLiteral("[audio ...]"));
     parser.process(app);
 
     WinampNativePlayer player;
+    const bool selfTestMode = parser.isSet(selfTestOption);
+    player.setSelfTestMode(selfTestMode);
     QString error;
     if (!player.initialize(&error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Winamp startup failed"), error);
@@ -1413,5 +1427,10 @@ int main(int argc, char **argv)
     player.show();
     if (player.playlistRowCount() > 0)
         player.playlistPlayRow(std::clamp(player.playlistCurrentRow(), 0, player.playlistRowCount() - 1));
-    return app.exec();
+    if (selfTestMode)
+        QTimer::singleShot(15000, &app, [&app] { app.exit(3); });
+    const int exitCode = app.exec();
+    if (selfTestMode)
+        return player.selfTestPassed() ? 0 : (exitCode != 0 ? exitCode : 2);
+    return exitCode;
 }
