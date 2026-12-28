@@ -44,7 +44,11 @@ class ClassicPlaylistView final : public QWidget {
 public:
     ClassicPlaylistView(qtWasabi::Host *host, QHash<QString, QImage> bitmaps,
                         std::function<void()> addFiles,
-                        std::function<void(int)> removeRow, QWidget *parent = nullptr);
+                        std::function<void(int)> removeRow,
+                        std::function<void()> loadPlaylist,
+                        std::function<void()> savePlaylist,
+                        std::function<void()> clearPlaylist,
+                        QWidget *parent = nullptr);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -64,6 +68,9 @@ private:
     QHash<QString, QImage> m_images;
     std::function<void()> m_addFiles;
     std::function<void(int)> m_removeRow;
+    std::function<void()> m_loadPlaylist;
+    std::function<void()> m_savePlaylist;
+    std::function<void()> m_clearPlaylist;
     int m_selectedRow = -1;
     int m_scrollOffset = 0;
     bool m_dragging = false;
