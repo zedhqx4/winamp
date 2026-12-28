@@ -175,6 +175,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             player/native_dsp_plugin.h
             player/native_general_plugin.cpp
             player/native_general_plugin.h
+            player/native_vis_plugin.cpp
+            player/native_vis_plugin.h
             player/classic_skin_view.cpp
             player/classic_skin_view.h
             player/classic_auxiliary_views.cpp
@@ -259,6 +261,37 @@ if(BUILD_TESTING)
         set_tests_properties(native_player_classic_skin_playback native_player_modern_skin_playback
             PROPERTIES TIMEOUT 35
         )
+    endif()
+    add_library(winamp_native_test_vis MODULE
+        tests/native_vis_fixture.cpp
+    )
+    target_include_directories(winamp_native_test_vis PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    set_target_properties(winamp_native_test_vis PROPERTIES PREFIX "" OUTPUT_NAME "winamp_native_test_vis")
+
+    add_executable(winamp_native_vis_plugin_test
+        tests/native_vis_plugin_test.cpp
+        player/native_vis_plugin.cpp
+        player/native_visualization.cpp
+    )
+    target_include_directories(winamp_native_vis_plugin_test PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/player"
+        "${CMAKE_CURRENT_LIST_DIR}/platform"
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    target_link_libraries(winamp_native_vis_plugin_test PRIVATE winamp_native_module)
+    add_test(NAME native_vis_plugin_abi
+        COMMAND winamp_native_vis_plugin_test $<TARGET_FILE:winamp_native_test_vis>
+    )
+
+    if(TARGET winamp_native_player AND TARGET winamp_native_player_smoke)
+        add_dependencies(winamp_native_player_smoke winamp_native_test_vis)
+        add_test(NAME native_player_vis_plugin_playback
+            COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player>
+                    --vis-plugin $<TARGET_FILE:winamp_native_test_vis> --vis-module 0
+        )
+        set_tests_properties(native_player_vis_plugin_playback PROPERTIES TIMEOUT 35)
     endif()
     add_executable(winamp_native_visualization_test
         tests/native_visualization_test.cpp
@@ -464,6 +497,8 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/GEN.H"
     "${CMAKE_CURRENT_LIST_DIR}/player/native_dsp_plugin.h"
     "${CMAKE_CURRENT_LIST_DIR}/player/native_general_plugin.h"
+    "${WINAMP_SOURCE_ROOT}/Src/Winamp/VIS.H"
+    "${CMAKE_CURRENT_LIST_DIR}/player/native_vis_plugin.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 install(FILES

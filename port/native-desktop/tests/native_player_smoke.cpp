@@ -76,7 +76,8 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     QString skinPath;
     QString dspPluginPath;
-    QString dspModuleIndex = QStringLiteral("0");
+    QString dspModuleIndex = QStringLiteral("0");    QString visPluginPath;
+    QString visModuleIndex = QStringLiteral("0");
     for (int i = 2; i < argc; ++i) {
         const QString option = QString::fromLocal8Bit(argv[i]);
         if (option == QStringLiteral("--skin") && i + 1 < argc)
@@ -85,6 +86,10 @@ int main(int argc, char **argv)
             dspPluginPath = QString::fromLocal8Bit(argv[++i]);
         else if (option == QStringLiteral("--dsp-module") && i + 1 < argc)
             dspModuleIndex = QString::fromLocal8Bit(argv[++i]);
+        else if (option == QStringLiteral("--vis-plugin") && i + 1 < argc)
+            visPluginPath = QString::fromLocal8Bit(argv[++i]);
+        else if (option == QStringLiteral("--vis-module") && i + 1 < argc)
+            visModuleIndex = QString::fromLocal8Bit(argv[++i]);
         else
             return fail("Unknown or incomplete native player smoke option");
     }
@@ -114,6 +119,8 @@ int main(int argc, char **argv)
         arguments << QStringLiteral("--skin") << skinPath;
     if (!dspPluginPath.isEmpty())
         arguments << QStringLiteral("--dsp-plugin") << dspPluginPath << QStringLiteral("--dsp-module") << dspModuleIndex;
+    if (!visPluginPath.isEmpty())
+        arguments << QStringLiteral("--vis-plugin") << visPluginPath << QStringLiteral("--vis-module") << visModuleIndex;
     arguments << wavePath;
     player.start(QString::fromLocal8Bit(argv[1]), arguments);
     if (!player.waitForStarted(10000))
@@ -126,10 +133,12 @@ int main(int argc, char **argv)
     const QByteArray output = player.readAll();
     if (player.exitStatus() != QProcess::NormalExit || player.exitCode() != 0)
         return fail("Native Winamp player failed its headless playback/visualization test", output);
-    std::puts(!dspPluginPath.isEmpty()
+    std::puts(!visPluginPath.isEmpty()
+        ? "Native Winamp VIS plugin playback and Render test passed."
+        : (!dspPluginPath.isEmpty()
         ? "Native Winamp DSP plugin playback, FFT and VU test passed."
-        : (!skinPath.isEmpty()
-            ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
-            : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed."));
+            : (!skinPath.isEmpty()
+                ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
+                : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed.")));
     return 0;
 }

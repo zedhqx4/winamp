@@ -8,6 +8,7 @@
 #include "native_visualization.h"
 #include "native_dsp_plugin.h"
 #include "native_general_plugin.h"
+#include "native_vis_plugin.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -90,6 +91,13 @@ public:
         m_refreshTimer.setInterval(40);
         connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
             m_visualization.refresh();
+            if (m_visPlugin.isActive() && !m_visPlugin.render(m_visualization)) {
+                qWarning("Native visualization plugin requested shutdown or failed during Render.");
+                m_visPlugin.unload();
+                m_visPluginPath.clear();
+                m_visModuleIndex = 0;
+                savePreferences();
+            }
             if (QWidget *view = m_skin.widget())
                 view->update();
             if (m_classicView)
@@ -353,6 +361,7 @@ public:
             m_inputInitialized = false;
         }
         m_dspPlugin.unload();
+        m_visPlugin.unload();
         for (auto &entry : m_generalPlugins)
             entry.plugin->unload();
         m_generalPlugins.clear();        if (m_setHostCallbacks)
@@ -607,6 +616,90 @@ public:
         if (index >= 0 && index < static_cast<int>(m_generalPlugins.size()))
             m_generalPlugins[static_cast<size_t>(index)].plugin->configure();
     }
+    bool loadVisualizationPlugin(const QString &path, int moduleIndex, QString *error = nullptr)
+    {
+        if (m_isPlaying || m_isPaused)
+            stop();
+        m_visPlugin.unload();
+        if (path.trimmed().isEmpty()) {
+            m_visPluginPath.clear();
+            m_visModuleIndex = 0;
+            if (error) error->clear();
+            savePreferences();
+            return true;
+        }
+        const QByteArray encoded = QFile::encodeName(path);
+        std::string detail;
+        const HWND parent = reinterpret_cast<HWND>(static_cast<uintptr_t>(winId()));
+        if (!m_visPlugin.load(encoded.constData(), moduleIndex, parent,
+                              m_sampleRate > 0 ? m_sampleRate : 44100,
+                              m_channels > 0 ? m_channels : 2, &detail)) {
+            m_visPluginPath.clear();
+            m_visModuleIndex = 0;
+            if (error) *error = QString::fromLocal8Bit(detail.c_str());
+            savePreferences();
+            return false;
+        }
+        m_visPluginPath = QFileInfo(path).absoluteFilePath();
+        m_visModuleIndex = moduleIndex;
+        if (error) error->clear();
+        savePreferences();
+        return true;
+    }
+
+    void restoreVisualizationPlugin()
+    {
+        if (m_visPluginPath.isEmpty())
+            return;
+        QString error;
+        if (!loadVisualizationPlugin(m_visPluginPath, m_visModuleIndex, &error)) {
+            qWarning("Could not restore native visualization plugin: %s", qPrintable(error));
+            m_visPluginPath.clear();
+            m_visModuleIndex = 0;
+            savePreferences();
+        }
+    }
+
+    void chooseVisualizationPlugin()
+    {
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Select Native Winamp Visualization Plugin"),
+            m_visPluginPath, QStringLiteral("Native visualization plugins (*.so *.dylib);;All files (*)"));
+        if (path.isEmpty())
+            return;
+        const QByteArray encoded = QFile::encodeName(path);
+        const HWND parent = reinterpret_cast<HWND>(static_cast<uintptr_t>(winId()));
+        std::vector<NativeVisPlugin::ModuleInfo> modules;
+        std::string detail;
+        if (!NativeVisPlugin::enumerate(encoded.constData(), parent, &modules, &detail)) {
+            QMessageBox::warning(this, QStringLiteral("Visualization plugin load failed"), QString::fromLocal8Bit(detail.c_str()));
+            return;
+        }
+        QStringList choices;
+        int current = 0;
+        for (size_t i = 0; i < modules.size(); ++i) {
+            choices.append(QStringLiteral("%1 — %2").arg(modules[i].index).arg(QString::fromLocal8Bit(modules[i].description.c_str())));
+            if (modules[i].index == m_visModuleIndex && QFileInfo(path).absoluteFilePath() == m_visPluginPath)
+                current = static_cast<int>(i);
+        }
+        bool accepted = false;
+        const QString selected = QInputDialog::getItem(this, QStringLiteral("Visualization Module"),
+            QStringLiteral("Select module:"), choices, current, false, &accepted);
+        if (!accepted)
+            return;
+        const int selectedIndex = choices.indexOf(selected);
+        if (selectedIndex < 0 || selectedIndex >= static_cast<int>(modules.size()))
+            return;
+        QString error;
+        if (!loadVisualizationPlugin(path, modules[static_cast<size_t>(selectedIndex)].index, &error))
+            QMessageBox::warning(this, QStringLiteral("Visualization plugin load failed"), error);
+    }
+
+    void configureVisualizationPlugin()
+    {
+        if (m_visPlugin.isActive())
+            m_visPlugin.configure();
+    }
+
     QString lastSkinPath() const { return m_lastSkinPath; }
     void chooseDspPlugin()
     {
@@ -672,6 +765,7 @@ public:
     }
     void setSelfTestMode(bool enabled) { m_selfTestMode = enabled; }
     void setSelfTestRequireDsp(bool enabled) { m_selfTestRequireDsp = enabled; }
+    void setSelfTestRequireVis(bool enabled) { m_selfTestRequireVis = enabled; }
     bool selfTestPassed() const
     {
         if (!m_selfTestPassed || !centralWidget())
@@ -688,7 +782,8 @@ public:
             && m_visualization.vuLeft() > 0.01f
             && m_visualization.vuRight() > 0.01f
             && classicSignal && modernSignal
-            && (!m_selfTestRequireDsp || (m_dspPlugin.isActive() && m_dspPlugin.processedBlocks() > 0));
+            && (!m_selfTestRequireDsp || (m_dspPlugin.isActive() && m_dspPlugin.processedBlocks() > 0))
+            && (!m_selfTestRequireVis || (m_visPlugin.isActive() && m_visPlugin.renderCount() > 0));
     }
 
     void loadPreferences()
@@ -700,6 +795,8 @@ public:
         m_pan = std::clamp(settings.value(QStringLiteral("audio/pan"), 0).toInt(), -128, 128);
         m_dspPluginPath = settings.value(QStringLiteral("dsp/pluginPath")).toString();
         m_dspModuleIndex = std::max(0, settings.value(QStringLiteral("dsp/moduleIndex"), 0).toInt());
+        m_visPluginPath = settings.value(QStringLiteral("visualization/pluginPath")).toString();
+        m_visModuleIndex = std::max(0, settings.value(QStringLiteral("visualization/moduleIndex"), 0).toInt());
         m_eqEnabled.store(settings.value(QStringLiteral("equalizer/enabled"), false).toBool(), std::memory_order_relaxed);
         for (int band = 0; band <= 10; ++band) {
             const QString key = QStringLiteral("equalizer/band%1").arg(band);
@@ -750,6 +847,8 @@ public:
         settings.setValue(QStringLiteral("audio/pan"), m_pan);
         settings.setValue(QStringLiteral("dsp/pluginPath"), m_dspPluginPath);
         settings.setValue(QStringLiteral("dsp/moduleIndex"), m_dspModuleIndex);
+        settings.setValue(QStringLiteral("visualization/pluginPath"), m_visPluginPath);
+        settings.setValue(QStringLiteral("visualization/moduleIndex"), m_visModuleIndex);
         settings.setValue(QStringLiteral("equalizer/enabled"), m_eqEnabled.load(std::memory_order_relaxed));
         for (int band = 0; band <= 10; ++band)
             settings.setValue(QStringLiteral("equalizer/band%1").arg(band), m_eqBands[static_cast<size_t>(band)].load(std::memory_order_relaxed));
@@ -1205,6 +1304,11 @@ public:
         QAction *save = menu.addAction(QStringLiteral("Save Playlist..."));
         menu.addSeparator();
         QAction *selectDsp = menu.addAction(QStringLiteral("Select Native DSP Plugin..."));
+        QAction *selectVis = menu.addAction(QStringLiteral("Select Native Visualization Plugin..."));
+        QAction *configureVis = menu.addAction(QStringLiteral("Configure Native Visualization Plugin"));
+        QAction *stopVis = menu.addAction(QStringLiteral("Stop Native Visualization Plugin"));
+        configureVis->setEnabled(m_visPlugin.isActive());
+        stopVis->setEnabled(m_visPlugin.isActive());
         QAction *configureDsp = menu.addAction(QStringLiteral("Configure Native DSP Plugin"));
         QAction *disableDsp = menu.addAction(QStringLiteral("Disable Native DSP Plugin"));
         configureDsp->setEnabled(m_dspPlugin.isActive());
@@ -1224,6 +1328,9 @@ public:
         else if (chosen == selectDsp) chooseDspPlugin();
         else if (chosen == configureDsp) m_dspPlugin.configure();
         else if (chosen == disableDsp) loadDspPlugin(QString(), 0, nullptr);
+        else if (chosen == selectVis) chooseVisualizationPlugin();
+        else if (chosen == configureVis) configureVisualizationPlugin();
+        else if (chosen == stopVis) loadVisualizationPlugin(QString(), 0, nullptr);
         else if (chosen == loadGeneral) chooseGeneralPlugin();
         else if (chosen == configureGeneral) configureGeneralPlugin();
         else if (chosen == unloadGeneral) unloadGeneralPlugin();
@@ -1489,6 +1596,7 @@ private:
         if (!s_callbackTarget) return;
         s_callbackTarget->m_sampleRate = std::max(0, sampleRate);
         s_callbackTarget->m_channels = std::max(0, channels);
+        s_callbackTarget->m_visPlugin.setAudioInfo(s_callbackTarget->m_sampleRate, s_callbackTarget->m_channels);
     }
 
     static void WINAMP_PLUGIN_CALL visualInitCallback(int, int) {}
@@ -1605,6 +1713,9 @@ private:
     NativeVisualization m_visualization;
     struct LoadedGeneralPlugin { QString path; std::unique_ptr<NativeGeneralPlugin> plugin; };
     NativeDspPlugin m_dspPlugin;
+    NativeVisPlugin m_visPlugin;
+    QString m_visPluginPath;
+    int m_visModuleIndex = 0;
     std::vector<LoadedGeneralPlugin> m_generalPlugins;
     QString m_dspPluginPath;
     int m_dspModuleIndex = 0;
@@ -1637,6 +1748,7 @@ private:
     bool m_preferencesSaved = false;
     bool m_selfTestMode = false;
     bool m_selfTestRequireDsp = false;
+    bool m_selfTestRequireVis = false;
     bool m_selfTestPassed = false;
     QHash<QString, QString> m_currentMetadata;
     qint64 m_currentDuration = 0;
@@ -1659,10 +1771,14 @@ int main(int argc, char **argv)
     QCommandLineOption selfTestOption(QStringLiteral("self-test"), QStringLiteral("Run one supplied track to EOF and exit with a test result."));
     QCommandLineOption dspPluginOption(QStringLiteral("dsp-plugin"), QStringLiteral("Load a native Winamp DSP .so/.dylib module."), QStringLiteral("path"));
     QCommandLineOption dspModuleOption(QStringLiteral("dsp-module"), QStringLiteral("DSP module index within the native plugin."), QStringLiteral("index"), QStringLiteral("0"));
+    QCommandLineOption visPluginOption(QStringLiteral("vis-plugin"), QStringLiteral("Load a native Winamp visualization .so/.dylib module."), QStringLiteral("path"));
+    QCommandLineOption visModuleOption(QStringLiteral("vis-module"), QStringLiteral("Visualization module index within the native plugin."), QStringLiteral("index"), QStringLiteral("0"));
     parser.addOption(skinOption);
     parser.addOption(selfTestOption);
     parser.addOption(dspPluginOption);
     parser.addOption(dspModuleOption);
+    parser.addOption(visPluginOption);
+    parser.addOption(visModuleOption);
     parser.addPositionalArgument(QStringLiteral("audio"), QStringLiteral("Audio files to add to the playlist"), QStringLiteral("[audio ...]"));
     parser.process(app);
 
@@ -1670,6 +1786,7 @@ int main(int argc, char **argv)
     const bool selfTestMode = parser.isSet(selfTestOption);
     player.setSelfTestMode(selfTestMode);
     player.setSelfTestRequireDsp(parser.isSet(dspPluginOption));
+    player.setSelfTestRequireVis(parser.isSet(visPluginOption));
     QString error;
     if (!player.initialize(&error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Winamp startup failed"), error);
@@ -1697,6 +1814,17 @@ int main(int argc, char **argv)
     player.loadGeneralPluginsFromDirectories();
     player.addTracks(parser.positionalArguments());
     player.show();
+    if (parser.isSet(visPluginOption)) {
+        bool validIndex = false;
+        const int moduleIndex = parser.value(visModuleOption).toInt(&validIndex);
+        if (!validIndex || moduleIndex < 0 || !player.loadVisualizationPlugin(parser.value(visPluginOption), moduleIndex, &error)) {
+            if (error.isEmpty()) error = QStringLiteral("The visualization module index must be a non-negative integer.");
+            QMessageBox::critical(&player, QStringLiteral("Visualization plugin load failed"), error);
+            return 1;
+        }
+    } else {
+        player.restoreVisualizationPlugin();
+    }
     if (player.playlistRowCount() > 0)
         player.playlistPlayRow(std::clamp(player.playlistCurrentRow(), 0, player.playlistRowCount() - 1));
     if (selfTestMode)
