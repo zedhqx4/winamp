@@ -385,7 +385,7 @@ void WINAMP_PLUGIN_CALL input_set_pan(int pan)
 }
 
 In_Module input_module = {
-    IN_VER_RET,
+    static_cast<int>(static_cast<uint32_t>(IN_VER_RET)),
     const_cast<char *>("Winamp native libsndfile input module"),
     nullptr, nullptr,
     const_cast<char *>("wav\0Waveform audio\0wave\0Waveform audio\0aiff\0Audio Interchange File Format\0aif\0Audio Interchange File Format\0aifc\0Compressed AIFF\0au\0Sun/NeXT audio\0snd\0Sun/NeXT audio\0flac\0FLAC audio\0ogg\0Ogg Vorbis audio\0oga\0Ogg audio\0opus\0Opus audio\0caf\0Core Audio Format\0w64\0Wave64 audio\0rf64\0RF64 audio\0voc\0Creative Voice audio\0svx\0Amiga IFF audio\0ircam\0IRCAM audio\0mat\0MAT audio\0paf\0PARIS audio\0htk\0HTK audio\0sds\0MIDI Sample Dump\0avr\0Audio Visual Research audio\0sd2\0Sound Designer II audio\0xi\0FastTracker XI audio\0mp3\0MPEG Layer III audio\0\0"),
