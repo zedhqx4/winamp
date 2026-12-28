@@ -240,8 +240,15 @@ if(BUILD_TESTING)
             tests/native_player_smoke.cpp
         )
         target_link_libraries(winamp_native_player_smoke PRIVATE Qt6::Core)
-        add_test(NAME native_player_headless_playback
+        add_test(NAME native_player_classic_skin_playback
             COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player>
+        )
+        add_test(NAME native_player_modern_skin_playback
+            COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player> --skin
+                    "${WINAMP_SOURCE_ROOT}/Src/resources/skins/Nokia/Nokia_3250.wal"
+        )
+        set_tests_properties(native_player_classic_skin_playback native_player_modern_skin_playback
+            PROPERTIES TIMEOUT 35
         )
     endif()
     add_executable(winamp_native_visualization_test
