@@ -17,6 +17,53 @@ NativeDspPlugin::~NativeDspPlugin()
     unload();
 }
 
+bool NativeDspPlugin::enumerate(const char *path, std::vector<ModuleInfo> *modules, std::string *error)
+{
+    if (modules)
+        modules->clear();
+    if (!path || !*path || !modules) {
+        set_error(error, "A native DSP plugin path and module list are required.");
+        return false;
+    }
+
+    winamp_native_module *library = nullptr;
+    char loaderError[512] = {};
+    if (winamp_native_module_open(path, &library, loaderError, sizeof(loaderError)) != 0) {
+        set_error(error, loaderError);
+        return false;
+    }
+
+    bool success = false;
+    auto getter = reinterpret_cast<GetDspHeader>(
+        winamp_native_module_symbol(library, "winampDSPGetHeader2", loaderError, sizeof(loaderError)));
+    if (!getter) {
+        set_error(error, loaderError);
+    } else {
+        winampDSPHeader *header = getter(nullptr);
+        if (!header || header->version < DSP_HDRVER || header->version >= DSP_HDRVER + 0x10 || !header->getModule) {
+            set_error(error, "The native DSP plugin has an unsupported Winamp DSP header version.");
+        } else {
+            for (int index = 0; index < 256; ++index) {
+                winampDSPModule *module = header->getModule(index);
+                if (!module)
+                    break;
+                ModuleInfo info;
+                info.index = index;
+                info.description = module->description && *module->description
+                    ? module->description : ("DSP module " + std::to_string(index));
+                modules->push_back(std::move(info));
+            }
+            success = !modules->empty();
+            if (!success)
+                set_error(error, "The native DSP header does not expose any modules.");
+        }
+    }
+
+    winamp_native_module_close(library);
+    if (success && error)
+        error->clear();
+    return success;
+}
 bool NativeDspPlugin::load(const char *path, int moduleIndex, std::string *error)
 {
     unload();

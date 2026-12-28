@@ -37,6 +37,7 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QFileInfo>
 #include <QDir>
 #include <QMainWindow>
@@ -507,6 +508,41 @@ public:
     }
 
     QString lastSkinPath() const { return m_lastSkinPath; }
+    void chooseDspPlugin()
+    {
+        const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Select Native Winamp DSP Plugin"),
+            m_dspPluginPath, QStringLiteral("Native DSP plugins (*.so *.dylib);;All files (*)"));
+        if (path.isEmpty())
+            return;
+
+        const QByteArray encoded = QFile::encodeName(path);
+        std::vector<NativeDspPlugin::ModuleInfo> modules;
+        std::string detail;
+        if (!NativeDspPlugin::enumerate(encoded.constData(), &modules, &detail)) {
+            QMessageBox::warning(this, QStringLiteral("DSP plugin load failed"), QString::fromLocal8Bit(detail.c_str()));
+            return;
+        }
+
+        QStringList descriptions;
+        int current = 0;
+        for (size_t i = 0; i < modules.size(); ++i) {
+            descriptions.append(QString::fromLocal8Bit(modules[i].description.c_str()));
+            if (modules[i].index == m_dspModuleIndex && path == m_dspPluginPath)
+                current = static_cast<int>(i);
+        }
+        bool accepted = false;
+        const QString selected = QInputDialog::getItem(this, QStringLiteral("DSP Module"),
+            QStringLiteral("Select module:"), descriptions, current, false, &accepted);
+        if (!accepted)
+            return;
+
+        const int selectedIndex = descriptions.indexOf(selected);
+        if (selectedIndex < 0 || selectedIndex >= static_cast<int>(modules.size()))
+            return;
+        QString error;
+        if (!loadDspPlugin(path, modules[static_cast<size_t>(selectedIndex)].index, &error))
+            QMessageBox::warning(this, QStringLiteral("DSP plugin load failed"), error);
+    }
     bool loadDspPlugin(const QString &path, int moduleIndex, QString *error)
     {
         if (m_isPlaying || m_isPaused)
@@ -522,7 +558,10 @@ public:
         const QByteArray encoded = QFile::encodeName(path);
         std::string detail;
         if (!m_dspPlugin.load(encoded.constData(), moduleIndex, &detail)) {
+            m_dspPluginPath.clear();
+            m_dspModuleIndex = 0;
             if (error) *error = QString::fromLocal8Bit(detail.c_str());
+            savePreferences();
             return false;
         }
         m_dspPluginPath = QFileInfo(path).absoluteFilePath();
@@ -1062,6 +1101,12 @@ public:
         menu.addSeparator();
         QAction *load = menu.addAction(QStringLiteral("Load Playlist..."));
         QAction *save = menu.addAction(QStringLiteral("Save Playlist..."));
+        menu.addSeparator();
+        QAction *selectDsp = menu.addAction(QStringLiteral("Select Native DSP Plugin..."));
+        QAction *configureDsp = menu.addAction(QStringLiteral("Configure Native DSP Plugin"));
+        QAction *disableDsp = menu.addAction(QStringLiteral("Disable Native DSP Plugin"));
+        configureDsp->setEnabled(m_dspPlugin.isActive());
+        disableDsp->setEnabled(m_dspPlugin.isActive());
         QAction *exit = menu.addAction(QStringLiteral("Exit Winamp"));
         QAction *chosen = menu.exec((embedder ? embedder : this)->mapToGlobal(QPoint(8, 18)));
         if (chosen == rescan) restartLibraryScan();
@@ -1069,6 +1114,9 @@ public:
         else if (chosen == addFolder) addLibraryRootDialog();
         else if (chosen == load) loadPlaylistDialog();
         else if (chosen == save) savePlaylistDialog();
+        else if (chosen == selectDsp) chooseDspPlugin();
+        else if (chosen == configureDsp) m_dspPlugin.configure();
+        else if (chosen == disableDsp) loadDspPlugin(QString(), 0, nullptr);
         else if (chosen == exit) close();
         return true;
     }

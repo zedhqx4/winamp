@@ -4,6 +4,7 @@
 #include "native_module.h"
 
 #include <string>
+#include <vector>
 
 class NativeDspPlugin {
 public:
@@ -13,6 +14,9 @@ public:
     NativeDspPlugin(const NativeDspPlugin &) = delete;
     NativeDspPlugin &operator=(const NativeDspPlugin &) = delete;
 
+    struct ModuleInfo { int index = 0; std::string description; };
+
+    static bool enumerate(const char *path, std::vector<ModuleInfo> *modules, std::string *error = nullptr);
     bool load(const char *path, int moduleIndex, std::string *error = nullptr);
     void unload();
     void configure();
