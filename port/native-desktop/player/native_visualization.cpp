@@ -1,0 +1,170 @@
+#include "native_visualization.h"
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <limits>
+
+namespace {
+constexpr size_t kFftSize = 512;
+constexpr double kPi = 3.141592653589793238462643383279502884;
+
+void forwardRadix2(std::array<std::complex<double>, kFftSize> &values)
+{
+    size_t reversed = 0;
+    for (size_t i = 1; i < kFftSize; ++i) {
+        size_t bit = kFftSize >> 1;
+        while (reversed & bit) {
+            reversed ^= bit;
+            bit >>= 1;
+        }
+        reversed ^= bit;
+        if (i < reversed)
+            std::swap(values[i], values[reversed]);
+    }
+
+    for (size_t span = 2; span <= kFftSize; span <<= 1) {
+        const size_t half = span >> 1;
+        const double angle = -2.0 * kPi / static_cast<double>(span);
+        const std::complex<double> step(std::cos(angle), std::sin(angle));
+        for (size_t base = 0; base < kFftSize; base += span) {
+            std::complex<double> twiddle(1.0, 0.0);
+            for (size_t offset = 0; offset < half; ++offset) {
+                const auto even = values[base + offset];
+                const auto odd = values[base + offset + half] * twiddle;
+                values[base + offset] = even + odd;
+                values[base + offset + half] = even - odd;
+                twiddle *= step;
+            }
+        }
+    }
+}
+
+float clampUnit(double value)
+{
+    if (!std::isfinite(value))
+        return 0.0f;
+    return static_cast<float>(std::clamp(value, 0.0, 1.0));
+}
+} // namespace
+
+void NativeVisualization::submitPcm(const void *pcm, int channels, int bitsPerSample)
+{
+    if (!pcm || channels < 1 || channels > 8 || bitsPerSample != 16)
+        return;
+
+    const auto *samples = static_cast<const int16_t *>(pcm);
+    std::vector<int16_t> copy;
+    try {
+        copy.assign(samples, samples + static_cast<size_t>(InputFrames) * static_cast<size_t>(channels));
+    } catch (...) {
+        return;
+    }
+
+    std::lock_guard<std::mutex> lock(m_inputMutex);
+    m_pendingSamples.swap(copy);
+    m_pendingChannels = channels;
+    m_hasPending = true;
+}
+
+void NativeVisualization::refresh()
+{
+    std::vector<int16_t> samples;
+    int channels = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_inputMutex);
+        if (m_hasPending) {
+            samples.swap(m_pendingSamples);
+            channels = m_pendingChannels;
+            m_hasPending = false;
+        }
+    }
+
+    if (channels > 0 && !samples.empty())
+        analyze(samples, channels);
+    else
+        decay();
+}
+
+void NativeVisualization::clear()
+{
+    {
+        std::lock_guard<std::mutex> lock(m_inputMutex);
+        m_pendingSamples.clear();
+        m_pendingChannels = 0;
+        m_hasPending = false;
+    }
+    m_state = {};
+}
+
+void NativeVisualization::decay()
+{
+    for (float &value : m_state.spectrum)
+        value *= 0.78f;
+    for (float &value : m_state.peaks)
+        value = std::max(m_state.spectrum[static_cast<size_t>(&value - m_state.peaks.data())], value * 0.94f);
+    m_state.vuLeft *= 0.88f;
+    m_state.vuRight *= 0.88f;
+    m_state.audioLevel = std::max(m_state.vuLeft, m_state.vuRight);
+    for (float &sample : m_state.oscilloscope)
+        sample *= 0.80f;
+}
+
+void NativeVisualization::analyze(const std::vector<int16_t> &samples, int channels)
+{
+    if (channels < 1 || channels > 8 || samples.size() < static_cast<size_t>(InputFrames) * static_cast<size_t>(channels)) {
+        decay();
+        return;
+    }
+
+    double leftSquares = 0.0;
+    double rightSquares = 0.0;
+    for (int frame = 0; frame < InputFrames; ++frame) {
+        const double left = static_cast<double>(samples[static_cast<size_t>(frame) * channels]) / 32768.0;
+        const double right = channels > 1
+            ? static_cast<double>(samples[static_cast<size_t>(frame) * channels + 1]) / 32768.0
+            : left;
+        leftSquares += left * left;
+        rightSquares += right * right;
+    }
+    m_state.vuLeft = clampUnit(std::sqrt(leftSquares / InputFrames));
+    m_state.vuRight = clampUnit(std::sqrt(rightSquares / InputFrames));
+    m_state.audioLevel = clampUnit(std::sqrt((leftSquares + rightSquares) / (2.0 * InputFrames)));
+
+    for (int i = 0; i < OscilloscopeSamples; ++i) {
+        const size_t frame = static_cast<size_t>(i) * (InputFrames - 1) / (OscilloscopeSamples - 1);
+        double mono = 0.0;
+        for (int channel = 0; channel < channels; ++channel)
+            mono += static_cast<double>(samples[frame * static_cast<size_t>(channels) + static_cast<size_t>(channel)]) / 32768.0;
+        mono /= channels;
+        m_state.oscilloscope[static_cast<size_t>(i)] = static_cast<float>(std::clamp(mono, -1.0, 1.0));
+    }
+
+    std::array<std::complex<double>, kFftSize> bins{};
+    double windowSum = 0.0;
+    for (size_t i = 0; i < kFftSize; ++i) {
+        const double phase = 2.0 * kPi * static_cast<double>(i) / static_cast<double>(kFftSize - 1);
+        const double window = 0.5 - 0.5 * std::cos(phase);
+        double mono = 0.0;
+        const size_t frame = static_cast<size_t>(InputFrames - static_cast<int>(kFftSize)) + i;
+        for (int channel = 0; channel < channels; ++channel)
+            mono += static_cast<double>(samples[frame * static_cast<size_t>(channels) + static_cast<size_t>(channel)]) / 32768.0;
+        mono /= channels;
+        bins[i] = std::complex<double>(mono * window, 0.0);
+        windowSum += window;
+    }
+    forwardRadix2(bins);
+
+    for (int band = 0; band < SpectrumBands; ++band) {
+        const double lowEdge = std::pow(256.0, static_cast<double>(band) / SpectrumBands);
+        const double highEdge = std::pow(256.0, static_cast<double>(band + 1) / SpectrumBands);
+        const size_t lowBin = std::clamp<size_t>(static_cast<size_t>(std::floor(lowEdge)), 1, kFftSize / 2 - 1);
+        const size_t highBin = std::clamp<size_t>(static_cast<size_t>(std::ceil(highEdge)), lowBin + 1, kFftSize / 2);
+        double magnitude = 0.0;
+        for (size_t bin = lowBin; bin < highBin; ++bin)
+            magnitude = std::max(magnitude, std::abs(bins[bin]) * 2.0 / windowSum);
+        const float level = clampUnit(magnitude);
+        m_state.spectrum[static_cast<size_t>(band)] = level;
+        m_state.peaks[static_cast<size_t>(band)] = std::max(level, m_state.peaks[static_cast<size_t>(band)] * 0.94f);
+    }
+}
