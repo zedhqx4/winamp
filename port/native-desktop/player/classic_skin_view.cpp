@@ -213,6 +213,13 @@ bool ClassicSkinView::loadDefaultSkin(const QString &directory, QString *error)
     update();
     return true;
 }
+void ClassicSkinView::setVisualizationCallbacks(std::function<const float *()> spectrum,
+                                                 std::function<const float *()> peaks)
+{
+    m_classicSpectrum = std::move(spectrum);
+    m_classicPeaks = std::move(peaks);
+    update();
+}
 void ClassicSkinView::setPlaybackOptionCallbacks(std::function<bool()> shuffleEnabled,
                                                    std::function<bool()> repeatEnabled,
                                                    std::function<void()> toggleShuffle,
@@ -243,6 +250,36 @@ void ClassicSkinView::paintEvent(QPaintEvent *)
     p.fillRect(rect(), QColor(22, 22, 22));
 
     drawImage(p, QStringLiteral("main.bmp"), QRect(0, 0, kClassicWidth, kClassicHeight));
+
+    // Winamp classic's 75-column spectrum viewport and SPEC.BMP palette.
+    // The baseline is palette index 17; each higher row walks toward index 2.
+    static const QColor spectrumPalette[16] = {
+        QColor(24, 132, 8), QColor(41, 148, 0), QColor(49, 156, 8), QColor(57, 181, 16),
+        QColor(50, 190, 16), QColor(41, 206, 16), QColor(148, 222, 33), QColor(189, 222, 41),
+        QColor(214, 181, 33), QColor(222, 165, 24), QColor(198, 123, 8), QColor(214, 115, 0),
+        QColor(214, 102, 0), QColor(214, 90, 0), QColor(206, 41, 16), QColor(239, 49, 16)
+    };
+    const float *spectrum = m_classicSpectrum ? m_classicSpectrum() : nullptr;
+    const float *peaks = m_classicPeaks ? m_classicPeaks() : nullptr;
+    if (spectrum) {
+        constexpr int x0 = 24;
+        constexpr int y0 = 43;
+        constexpr int width = 75;
+        constexpr int height = 15;
+        for (int column = 0; column < width; ++column) {
+            const float normalized = std::clamp(spectrum[column], 0.0f, 1.0f);
+            const int barHeight = std::clamp(static_cast<int>(std::lround(normalized * height)), 0, height);
+            for (int row = 0; row < barHeight; ++row) {
+                const int color = std::clamp(15 - row, 0, 15);
+                p.fillRect(x0 + column, y0 + height - 1 - row, 1, 1, spectrumPalette[color]);
+            }
+            if (peaks) {
+                const int peakHeight = std::clamp(static_cast<int>(std::lround(std::clamp(peaks[column], 0.0f, 1.0f) * height)), 0, height);
+                if (peakHeight > 0)
+                    p.fillRect(x0 + column, y0 + height - peakHeight - 1, 1, 1, QColor(150, 150, 150));
+            }
+        }
+    }
 
     const bool playing = m_host && m_host->isPlaying();
     const bool active = isActiveWindow();
