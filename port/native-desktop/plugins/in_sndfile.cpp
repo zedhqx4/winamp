@@ -429,6 +429,19 @@ extern "C" WINAMP_PLUGIN_EXPORT int WINAMP_PLUGIN_CALL winampNativeGetMetadataV1
         return -1;
     destination[0] = '\0';
 
+    if (!std::strcmp(field, "duration")) {
+        SF_INFO duration_info = {};
+        SNDFILE *duration_file = sf_open(filename, SFM_READ, &duration_info);
+        if (!duration_file)
+            return -1;
+        if (duration_info.samplerate > 0 && duration_info.frames >= 0) {
+            const long long duration_ms = static_cast<long long>(duration_info.frames) * 1000LL / duration_info.samplerate;
+            std::snprintf(destination, capacity, "%lld", duration_ms);
+        }
+        sf_close(duration_file);
+        return destination[0] ? 1 : 0;
+    }
+
     int field_id = 0;
     if (!std::strcmp(field, "title")) field_id = SF_STR_TITLE;
     else if (!std::strcmp(field, "artist")) field_id = SF_STR_ARTIST;
