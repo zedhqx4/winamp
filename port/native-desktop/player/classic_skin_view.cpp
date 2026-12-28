@@ -213,6 +213,17 @@ bool ClassicSkinView::loadDefaultSkin(const QString &directory, QString *error)
     update();
     return true;
 }
+void ClassicSkinView::setPlaybackOptionCallbacks(std::function<bool()> shuffleEnabled,
+                                                   std::function<bool()> repeatEnabled,
+                                                   std::function<void()> toggleShuffle,
+                                                   std::function<void()> toggleRepeat)
+{
+    m_shuffleEnabled = std::move(shuffleEnabled);
+    m_repeatEnabled = std::move(repeatEnabled);
+    m_toggleShuffle = std::move(toggleShuffle);
+    m_toggleRepeat = std::move(toggleRepeat);
+    update();
+}
 void ClassicSkinView::drawImage(QPainter &painter, const QString &name, const QRect &destination, const QRect &source)
 {
     const auto it = m_images.constFind(name);
@@ -264,9 +275,9 @@ void ClassicSkinView::paintEvent(QPaintEvent *)
 
     // Shuffle and repeat are independent sprite rows in shufrep.bmp.
     drawImage(p, QStringLiteral("shufrep.bmp"), QRect(164, 89, 47, 15),
-              sourceRect(28, (m_shuffle ? 30 : 0) + (m_pressedButton == 6 ? 15 : 0), 47, 15));
+              sourceRect(28, ((m_shuffleEnabled ? m_shuffleEnabled() : m_shuffle) ? 30 : 0) + (m_pressedButton == 6 ? 15 : 0), 47, 15));
     drawImage(p, QStringLiteral("shufrep.bmp"), QRect(210, 89, 28, 15),
-              sourceRect(0, (m_repeat ? 30 : 0) + (m_pressedButton == 7 ? 15 : 0), 28, 15));
+              sourceRect(0, ((m_repeatEnabled ? m_repeatEnabled() : m_repeat) ? 30 : 0) + (m_pressedButton == 7 ? 15 : 0), 28, 15));
 
     // Equalizer and Playlist buttons use the original combined sprite.
     drawImage(p, QStringLiteral("shufrep.bmp"), QRect(219, 58, 23, 12),
@@ -465,8 +476,8 @@ void ClassicSkinView::mouseReleaseEvent(QMouseEvent *event)
         case 3: m_host->stop(); break;
         case 4: m_host->next(); break;
         case 5: m_host->pickFile(this); break;
-        case 6: m_shuffle = !m_shuffle; break;
-        case 7: m_repeat = !m_repeat; break;
+        case 6: if (m_toggleShuffle) m_toggleShuffle(); else m_shuffle = !m_shuffle; break;
+        case 7: if (m_toggleRepeat) m_toggleRepeat(); else m_repeat = !m_repeat; break;
         case 8: if (m_showEqualizer) m_showEqualizer(); break;
         case 9: if (m_showPlaylist) m_showPlaylist(); break;
         case 10: m_host->close(); break;
