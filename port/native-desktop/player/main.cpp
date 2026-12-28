@@ -407,14 +407,18 @@ public:
     void removePlaylistRow(int row)
     {
         if (row < 0 || row >= static_cast<int>(m_playlist.size())) return;
-        if (row == m_currentRow && (m_isPlaying || m_isPaused)) stop();
+        const bool removedCurrent = (row == m_currentRow);
+        if (removedCurrent && (m_isPlaying || m_isPaused)) stop();
         m_playlist.erase(m_playlist.begin() + row);
-        if (m_currentRow > row) --m_currentRow;
-        if (m_currentRow >= static_cast<int>(m_playlist.size())) m_currentRow = static_cast<int>(m_playlist.size()) - 1;
-        if (row == m_currentRow || m_playlist.empty()) {
+        if (removedCurrent) {
             m_currentTitle.clear();
             m_currentPath.clear();
             m_durationMs = 0;
+            m_isPlaying = false;
+            m_isPaused = false;
+            m_currentRow = m_playlist.empty() ? -1 : std::min(row, static_cast<int>(m_playlist.size()) - 1);
+        } else if (m_currentRow > row) {
+            --m_currentRow;
         }
         if (m_playlistView) m_playlistView->update();
         if (m_classicView) m_classicView->update();
