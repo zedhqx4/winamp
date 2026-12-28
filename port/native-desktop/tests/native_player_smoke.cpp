@@ -74,8 +74,20 @@ int fail(const char *message, const QByteArray &details = {})
 int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
-    if (argc != 2 && !(argc == 4 && QString::fromLocal8Bit(argv[2]) == QStringLiteral("--skin")))
-        return fail("Expected player path and optional --skin path");
+    QString skinPath;
+    QString dspPluginPath;
+    QString dspModuleIndex = QStringLiteral("0");
+    for (int i = 2; i < argc; ++i) {
+        const QString option = QString::fromLocal8Bit(argv[i]);
+        if (option == QStringLiteral("--skin") && i + 1 < argc)
+            skinPath = QString::fromLocal8Bit(argv[++i]);
+        else if (option == QStringLiteral("--dsp-plugin") && i + 1 < argc)
+            dspPluginPath = QString::fromLocal8Bit(argv[++i]);
+        else if (option == QStringLiteral("--dsp-module") && i + 1 < argc)
+            dspModuleIndex = QString::fromLocal8Bit(argv[++i]);
+        else
+            return fail("Unknown or incomplete native player smoke option");
+    }
     QTemporaryDir temporary;
     if (!temporary.isValid())
         return fail("Could not create an isolated native-player test directory");
@@ -98,8 +110,10 @@ int main(int argc, char **argv)
     player.setProcessEnvironment(environment);
     player.setProcessChannelMode(QProcess::MergedChannels);
     QStringList arguments{QStringLiteral("--self-test")};
-    if (argc == 4)
-        arguments << QStringLiteral("--skin") << QString::fromLocal8Bit(argv[3]);
+    if (!skinPath.isEmpty())
+        arguments << QStringLiteral("--skin") << skinPath;
+    if (!dspPluginPath.isEmpty())
+        arguments << QStringLiteral("--dsp-plugin") << dspPluginPath << QStringLiteral("--dsp-module") << dspModuleIndex;
     arguments << wavePath;
     player.start(QString::fromLocal8Bit(argv[1]), arguments);
     if (!player.waitForStarted(10000))
@@ -112,8 +126,10 @@ int main(int argc, char **argv)
     const QByteArray output = player.readAll();
     if (player.exitStatus() != QProcess::NormalExit || player.exitCode() != 0)
         return fail("Native Winamp player failed its headless playback/visualization test", output);
-    std::puts(argc == 4
-        ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
-        : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed.");
+    std::puts(!dspPluginPath.isEmpty()
+        ? "Native Winamp DSP plugin playback, FFT and VU test passed."
+        : (!skinPath.isEmpty()
+            ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
+            : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed."));
     return 0;
 }

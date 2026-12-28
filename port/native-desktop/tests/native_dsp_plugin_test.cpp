@@ -1,6 +1,7 @@
 #include "native_dsp_plugin.h"
 
 #include <cstdio>
+#include <vector>
 
 namespace {
 int fail(const char *message) { std::fprintf(stderr, "FAIL: %s\n", message); return 1; }
@@ -11,8 +12,13 @@ int main(int argc, char **argv)
     if (argc != 2)
         return fail("Expected the native DSP fixture module path");
 
-    NativeDspPlugin dsp;
     std::string error;
+    std::vector<NativeDspPlugin::ModuleInfo> modules;
+    if (!NativeDspPlugin::enumerate(argv[1], &modules, &error) || modules.size() != 1
+        || modules[0].index != 0 || modules[0].description != "Native DSP test module")
+        return fail("Native DSP module enumeration");
+
+    NativeDspPlugin dsp;
     if (!dsp.load(argv[1], 0, &error)) {
         std::fprintf(stderr, "%s\n", error.c_str());
         return fail("Native DSP fixture failed to load");

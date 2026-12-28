@@ -1,6 +1,7 @@
 #include "native_dsp_plugin.h"
 
 #include <cstdio>
+#include <utility>
 
 namespace {
 using GetDspHeader = winampDSPHeader *(WINAMP_PLUGIN_CALL *)(HWND);

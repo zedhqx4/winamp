@@ -410,6 +410,14 @@ if(BUILD_TESTING)
     add_test(NAME native_dsp_plugin_abi
         COMMAND winamp_native_dsp_plugin_test $<TARGET_FILE:winamp_native_test_dsp>
     )
+    if(TARGET winamp_native_player AND TARGET winamp_native_player_smoke)
+        add_dependencies(winamp_native_player_smoke winamp_native_test_dsp)
+        add_test(NAME native_player_dsp_plugin_playback
+            COMMAND winamp_native_player_smoke $<TARGET_FILE:winamp_native_player>
+                    --dsp-plugin $<TARGET_FILE:winamp_native_test_dsp> --dsp-module 0
+        )
+        set_tests_properties(native_player_dsp_plugin_playback PROPERTIES TIMEOUT 35)
+    endif()
 endif()
 
 install(TARGETS winamp_native_core winamp_replaygain winamp_native_module
