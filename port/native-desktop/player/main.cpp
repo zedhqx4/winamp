@@ -419,10 +419,12 @@ public:
     QUrl pickFile(QWidget *embedder = nullptr) override
     {
         const QString path = QFileDialog::getOpenFileName(embedder ? embedder : this,
-            QStringLiteral("Open audio file"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
-            QStringLiteral("Audio files (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf);;Winamp skins (*.wsz *.wal);;All files (*)"));
+            QStringLiteral("Open audio or playlist"), QStandardPaths::writableLocation(QStandardPaths::MusicLocation),
+            QStringLiteral("Audio and playlists (*.wav *.wave *.aiff *.aif *.flac *.ogg *.oga *.opus *.mp3 *.au *.caf *.m3u *.m3u8 *.pls *.asx);;All files (*)"));
         if (path.isEmpty()) return {};
-        if (addTrack(path)) {
+        if (isPlaylistFile(path)) {
+            loadPlaylistFile(path);
+        } else if (addTrack(path)) {
             const int row = static_cast<int>(m_playlist.size()) - 1;
             playRow(row);
         }
@@ -518,6 +520,7 @@ protected:
             QMainWindow::dropEvent(event);
             return;
         }
+        const int previousCount = playlistRowCount();
         QStringList audioFiles;
         for (const QUrl &url : event->mimeData()->urls()) {
             if (!url.isLocalFile()) continue;
@@ -527,14 +530,16 @@ protected:
                 QString error;
                 if (!loadSkin(path, &error))
                     QMessageBox::warning(this, QStringLiteral("Skin load failed"), error);
+            } else if (isPlaylistFile(path)) {
+                if (!loadPlaylistFile(path))
+                    QMessageBox::warning(this, QStringLiteral("Playlist load failed"), QFileInfo(path).fileName());
             } else {
                 audioFiles.append(path);
             }
         }
-        const int previousCount = playlistRowCount();
         addTracks(audioFiles);
         if (previousCount == 0 && playlistRowCount() > 0)
-            playRow(0);
+            playRow(std::clamp(m_currentRow, 0, playlistRowCount() - 1));
         if (m_playlistView) m_playlistView->update();
         event->acceptProposedAction();
     }
