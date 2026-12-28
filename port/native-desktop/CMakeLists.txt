@@ -171,6 +171,8 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             player/main.cpp
             player/native_visualization.cpp
             player/native_visualization.h
+            player/native_dsp_plugin.cpp
+            player/native_dsp_plugin.h
             player/classic_skin_view.cpp
             player/classic_skin_view.h
             player/classic_auxiliary_views.cpp
@@ -386,6 +388,28 @@ if(BUILD_TESTING)
             COMMAND winamp_native_sdl3_output_probe $<TARGET_FILE:out_sdl3>
         )
     endif()
+
+    add_library(winamp_native_test_dsp MODULE
+        tests/native_dsp_fixture.cpp
+    )
+    target_include_directories(winamp_native_test_dsp PRIVATE
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    set_target_properties(winamp_native_test_dsp PROPERTIES PREFIX "" OUTPUT_NAME "winamp_native_test_dsp")
+
+    add_executable(winamp_native_dsp_plugin_test
+        tests/native_dsp_plugin_test.cpp
+        player/native_dsp_plugin.cpp
+    )
+    target_include_directories(winamp_native_dsp_plugin_test PRIVATE
+        "${CMAKE_CURRENT_LIST_DIR}/player"
+        "${CMAKE_CURRENT_LIST_DIR}/platform"
+        "${WINAMP_SOURCE_ROOT}/Src/Winamp"
+    )
+    target_link_libraries(winamp_native_dsp_plugin_test PRIVATE winamp_native_module)
+    add_test(NAME native_dsp_plugin_abi
+        COMMAND winamp_native_dsp_plugin_test $<TARGET_FILE:winamp_native_test_dsp>
+    )
 endif()
 
 install(TARGETS winamp_native_core winamp_replaygain winamp_native_module
@@ -406,6 +430,7 @@ install(FILES
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/IN2.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/DSP.H"
     "${WINAMP_SOURCE_ROOT}/Src/Winamp/GEN.H"
+    "${CMAKE_CURRENT_LIST_DIR}/player/native_dsp_plugin.h"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/winamp"
 )
 install(FILES
