@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <cmath>
@@ -31,7 +32,6 @@ bool createWave(const QString &path)
     constexpr uint32_t frames = 22050;
     constexpr uint32_t channels = 2;
     constexpr uint32_t dataBytes = frames * channels * 2;
-
     QByteArray wave;
     wave.reserve(static_cast<qsizetype>(44 + dataBytes));
     wave.append("RIFF", 4);
@@ -46,7 +46,6 @@ bool createWave(const QString &path)
     appendU16(wave, 16);
     wave.append("data", 4);
     appendU32(wave, dataBytes);
-
     constexpr double pi = 3.14159265358979323846;
     for (uint32_t frame = 0; frame < frames; ++frame) {
         const double phase = 2.0 * pi * 440.0 * static_cast<double>(frame) / sampleRate;
@@ -55,7 +54,6 @@ bool createWave(const QString &path)
         appendU16(wave, bits);
         appendU16(wave, bits);
     }
-
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return false;
@@ -78,7 +76,6 @@ int main(int argc, char **argv)
     QCoreApplication app(argc, argv);
     if (argc != 2 && !(argc == 4 && QString::fromLocal8Bit(argv[2]) == QStringLiteral("--skin")))
         return fail("Expected player path and optional --skin path");
-
     QTemporaryDir temporary;
     if (!temporary.isValid())
         return fail("Could not create an isolated native-player test directory");
@@ -86,11 +83,9 @@ int main(int argc, char **argv)
     const QString config = temporary.filePath(QStringLiteral("config"));
     if (!QDir().mkpath(home) || !QDir().mkpath(config))
         return fail("Could not create isolated preferences directories");
-
     const QString wavePath = temporary.filePath(QStringLiteral("native-player-smoke.wav"));
     if (!createWave(wavePath))
         return fail("Could not create the WAV fixture");
-
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("HOME"), home);
     environment.insert(QStringLiteral("XDG_CONFIG_HOME"), config);
@@ -99,7 +94,6 @@ int main(int argc, char **argv)
     environment.insert(QStringLiteral("SDL_AUDIO_DRIVER"), QStringLiteral("dummy"));
     environment.insert(QStringLiteral("WINAMP_PLUGIN_DIR"), QFileInfo(QString::fromLocal8Bit(argv[1])).absolutePath());
     environment.remove(QStringLiteral("WINAMP_SKIN"));
-
     QProcess player;
     player.setProcessEnvironment(environment);
     player.setProcessChannelMode(QProcess::MergedChannels);
@@ -117,8 +111,7 @@ int main(int argc, char **argv)
     }
     const QByteArray output = player.readAll();
     if (player.exitStatus() != QProcess::NormalExit || player.exitCode() != 0)
-        return fail("Native Winamp player failed its headless playback smoke test", output);
-
+        return fail("Native Winamp player failed its headless playback/visualization test", output);
     std::puts(argc == 4
         ? "Native Winamp Modern skin, input/output plugins, playback, FFT and VU test passed."
         : "Native Winamp classic skin, input/output plugins, playback, FFT and VU test passed.");

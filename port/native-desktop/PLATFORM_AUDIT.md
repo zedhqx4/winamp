@@ -1,31 +1,33 @@
-# Native desktop port: source portability audit
+# Native desktop port: source and integration audit
 
 ## Application boundary
 
-`Src/Winamp/winampv6.vcxproj` is a Windows application target, not a portable front end. It contains hundreds of compile units and depends on Win32 windowing, COM, DirectX 9, WinMM/ACM, shell APIs, Win32 resources, and Windows-specific libraries. The native core target added here does not build or replace that application yet.
+`Src/Winamp/winampv6.vcxproj` remains a Windows application target: Win32 windowing, COM, DirectX 9, WinMM/ACM, shell APIs, resources, registry and Windows system libraries still need replacement. The branch now has a separate `winamp_native_player` executable, a Qt 6 native desktop host which consumes the original input/output plugin ABIs and uses original Winamp bitmap assets for its classic view. It does not yet compile the original Winamp application project unchanged.
 
 ## Existing platform code
 
-- Wasabi/BFC has an old Linux implementation under `Src/Wasabi/bfc/platform/linux`. It uses Xlib, XShm, XPM, X resources, and X11 drag-and-drop. It is not a Wayland backend and depends on the legacy `LINUX` preprocessor branch.
-- The old macOS BFC/Wasabi/Tataki Xcode projects link `Carbon.framework` and pin `SDKROOT` to `/Developer/SDKs/MacOSX10.4u.sdk`. Their window and canvas code uses Carbon `HIWindowRef`, QuickDraw and Carbon Event Loop APIs. These are source references, not a current Cocoa/AppKit build.
-- Several newer Replicant Xcode projects target macOS 10.6, but that does not make the Winamp application target or old Wasabi UI stack modern macOS-compatible.
-- The foundation type selector referenced missing Linux/macOS architecture headers. This branch adds fixed-width Linux x86_64/aarch64 and macOS LP64 definitions; `RGB32`, `DWORD`, `LONG`, and `COLORREF` are now explicitly 32-bit, while message parameters are pointer-sized. The legacy Linux shim remains X11-specific.
-- The repository has many Visual Studio project files and resources but no CMake target for `Src/Winamp`.
+- The legacy BFC Linux backend under `Src/Wasabi/bfc/platform/linux` uses Xlib, XShm, XPM and X11 drag-and-drop. It is not a Wayland backend.
+- The old macOS BFC/Wasabi/Tataki Xcode projects link Carbon and pin an obsolete macOS 10.4 SDK. They are source references, not a modern Cocoa/AppKit backend.
+- The new Qt host uses native Qt windowing for Linux/macOS and avoids reusing the Carbon or legacy X11 window implementation.
+- qtWasabi supplies a portable Qt skin host and runs the original Maki bytecode VM for Modern skins. Its widgets, XML/UI adapter and window host are new Qt implementations, not the complete original Wasabi/Tataki codebase.
+- Replicant's fixed-width foundation types now define 32-bit color/pixel values on LP64 hosts and pointer-sized message parameters; the BFC Linux shim remains legacy platform code.
 
-## Third-party and numerical dependencies
+## Audio, plugins and visualization
 
-`Src/nsutil/main.cpp` is a second major IPP dependency beyond ReplayGain. The native target now replaces the common image copy/flip, RGB24-to-AC4, palette, recolor, YUV420, alpha/compositing and Hann/Kaiser window operations, as well as PCM, IIR and RMS. The original `nsutil/main.cpp` still owns the Windows/IPP implementation, and its FFT backend is not yet ported to the native target.
+- The original Winamp `In_Module`/`Out_Module` layout is the ABI boundary for the native `in_sndfile`/`out_sdl3` modules. The dynamic loader uses `dlopen`/`dlsym`; it does not load PE `.dll` modules.
+- ReplayGain keeps the original `gain_analysis.c` algorithm and replaces the IIR/RMS primitives it uses. PCM, FFT, windows and common image/alpha operations have portable implementations; `Src/nsutil/main.cpp` and the remaining IPP utility surface still need a complete audit.
+- The Qt host currently contains a native 10-band equalizer and asynchronous media-library implementation. The `SAAddPCMData` path feeds both Modern visualization data (19 spectrum bands, peaks, 75 oscilloscope samples and stereo VU) and a classic 75-column spectrum renderer using the original `SPEC.BMP` palette.
+- The headless CTest target generates a WAV, starts the player with the original audio modules and requires EOF plus non-zero visualization data. A second invocation loads the repository's Nokia 3250 `.wal` skin.
 
-## Port decisions in this branch
+## Remaining integration work
 
-- Keep the original Winamp C APIs and structure layouts as the compatibility boundary where they can be preserved.
-- Native `.so` and `.dylib` modules are loaded through `dlopen`/`dlsym`. A Windows `.dll` is not a native module and is not made loadable by this work.
-- Preserve the original `gain_analysis.c` implementation. Replace its IPP IIR/RMS primitives with native implementations rather than rewriting the ReplayGain algorithm.
-- Preserve the original `nsutil_pcm_*` API but avoid the Windows `long` width assumption for packed 24-bit audio.
-- Keep `RGB32`, `DWORD`, `LONG`, and `COLORREF` 32-bit on LP64 platforms; Winamp's Windows ABI is LLP64 and must not silently become 64-bit pixel storage on Linux/macOS.
-- Do not reuse the Carbon UI backend as the macOS destination. A modern native UI/window backend is still required.
-- Evaluate qtWasabi as a candidate for the Wasabi/Maki skin subsystem only; it is not the complete Winamp application.
+- Replace or wrap the original Win32 application services: IPC/message dispatch, windowing, COM/service registration, file associations, registry/preferences, shell/drag-drop and system integration.
+- Port the remaining Wasabi/Tataki service and window APIs instead of relying on a partial Qt host for all UI components.
+- Add native loaders/host services for arbitrary native DSP and general-purpose modules, and native equivalents for legacy plugin APIs.
+- Complete video, streaming, ReplayGain integration into playback, all classic visualization modes, library services, playlist formats and preferences.
+- Complete modern macOS dependency bundling, Apple Silicon/Intel packaging, signing and execution tests.
+- Review Winamp Collaborative License and all dependency/resource licenses before any redistribution.
 
-## Current build boundary
+## Verification boundary
 
-`port/native-desktop/CMakeLists.txt` currently builds the original ReplayGain source with native PCM/IIR/RMS primitives and tests the native input/output plugin descriptors and module loader. It is an incremental native core, not yet an executable Winamp player. No macOS build has been run in this environment.
+`port/native-desktop/CMakeLists.txt` builds the native core and the desktop host. CI targets Ubuntu and macOS. No claim of completion should be made until current Linux and macOS workflows pass, the player headless tests pass for classic and Modern skins, and actual desktop/audio behavior has been checked on both operating systems.

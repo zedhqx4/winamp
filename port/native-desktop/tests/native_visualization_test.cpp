@@ -2,7 +2,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -39,15 +38,25 @@ int main()
         return fail("overall audio RMS level");
     if (!finiteUnit(visualization.spectrumData(), NativeVisualization::SpectrumBands)
         || !finiteUnit(visualization.peakData(), NativeVisualization::SpectrumBands))
-        return fail("spectrum and peak data must be finite and normalized");
+        return fail("Modern spectrum and peak data must be finite and normalized");
+    if (!finiteUnit(visualization.classicSpectrumData(), NativeVisualization::ClassicSpectrumBands)
+        || !finiteUnit(visualization.classicPeakData(), NativeVisualization::ClassicSpectrumBands))
+        return fail("Classic 75-band spectrum and peak data must be finite and normalized");
     if (!std::isfinite(visualization.oscData()[0])
         || std::abs(visualization.oscData()[20]) > 1.0f)
         return fail("oscilloscope samples stay within [-1, 1]");
-    bool has_spectrum = false;
+
+    bool hasModernSpectrum = false;
     for (int i = 0; i < NativeVisualization::SpectrumBands; ++i)
-        has_spectrum = has_spectrum || visualization.spectrumData()[i] > 0.05f;
-    if (!has_spectrum)
-        return fail("spectrum FFT should detect the input tone");
+        hasModernSpectrum = hasModernSpectrum || visualization.spectrumData()[i] > 0.05f;
+    if (!hasModernSpectrum)
+        return fail("Modern spectrum FFT should detect the input tone");
+
+    bool hasClassicSpectrum = false;
+    for (int i = 0; i < NativeVisualization::ClassicSpectrumBands; ++i)
+        hasClassicSpectrum = hasClassicSpectrum || visualization.classicSpectrumData()[i] > 0.05f;
+    if (!hasClassicSpectrum)
+        return fail("Classic 75-band FFT should detect the input tone");
 
     visualization.submitPcm(samples.data(), 2, 16);
     visualization.refresh();
@@ -55,11 +64,13 @@ int main()
     visualization.refresh();
     if (visualization.audioLevel() != 0.0f || visualization.vuLeft() != 0.0f || visualization.vuRight() != 0.0f)
         return fail("clear resets visualization snapshot");
+    if (visualization.classicSpectrumData()[30] != 0.0f)
+        return fail("clear resets classic spectrum state");
 
     visualization.submitPcm(samples.data(), 0, 16);
     visualization.refresh();
     if (visualization.audioLevel() != 0.0f)
         return fail("invalid PCM input is ignored");
-    std::puts("Native visualization FFT, VU, oscilloscope and peak tests passed.");
+    std::puts("Native visualization tests passed: Modern 19-band, classic 75-band, peaks, VU and oscilloscope.");
     return 0;
 }
