@@ -161,6 +161,40 @@ bool ClassicSkinView::loadWsz(const QString &path, QString *error)
     return true;
 }
 
+bool ClassicSkinView::loadDefaultSkin(const QString &directory, QString *error)
+{
+    m_images.clear();
+    struct Asset { const char *key; const char *file; };
+    static const Asset assets[] = {
+        {"main.bmp", "MAIN.BMP"},
+        {"titlebar.bmp", "titlebar.bmp"},
+        {"cbuttons.bmp", "CBUTTONS.BMP"},
+        {"monoster.bmp", "MONOSTER.BMP"},
+        {"playpaus.bmp", "PLAYPAUS.BMP"},
+        {"shufrep.bmp", "SHUFREP.BMP"},
+        {"numbers.bmp", "numbers.bmp"},
+        {"volume.bmp", "volume.bmp"},
+        {"balance.bmp", "BALANCE.BMP"},
+        {"text.bmp", "text.bmp"},
+        {"posbar.bmp", "POSBAR.BMP"},
+        {"eqmain.bmp", "Eqmain.bmp"},
+        {"eqmain_iso.bmp", "Eqmain_ISO.bmp"},
+        {"eq_ex.bmp", "eq_ex.bmp"},
+        {"pledit.bmp", "Pledit.bmp"}
+    };
+    for (const Asset &asset : assets) {
+        QImage image(QDir(directory).filePath(QString::fromLatin1(asset.file)));
+        if (!image.isNull())
+            m_images.insert(QString::fromLatin1(asset.key), image.convertToFormat(QImage::Format_ARGB32));
+    }
+    if (!m_images.contains(QStringLiteral("main.bmp"))) {
+        if (error) *error = QStringLiteral("The bundled Winamp MAIN.BMP resource is missing from %1.").arg(directory);
+        m_images.clear();
+        return false;
+    }
+    update();
+    return true;
+}
 void ClassicSkinView::drawImage(QPainter &painter, const QString &name, const QRect &destination, const QRect &source)
 {
     const auto it = m_images.constFind(name);
