@@ -149,6 +149,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
             player/native_media_library.h
         )
         target_compile_features(winamp_native_media_library PUBLIC cxx_std_20)
+        target_include_directories(winamp_native_media_library PUBLIC "${CMAKE_CURRENT_LIST_DIR}/player")
         target_link_libraries(winamp_native_media_library PUBLIC Qt6::Core Threads::Threads)
         include(FetchContent)
         set(QTWASABI_BUILD_TESTS OFF CACHE BOOL "" FORCE)
