@@ -187,6 +187,10 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
                            "${_winamp_classic_build_dir}/${_asset}" COPYONLY)
             install(FILES "${_winamp_classic_source_dir}/${_asset}"
                     DESTINATION "${CMAKE_INSTALL_DATADIR}/winamp/classic")
+            if(APPLE)
+                install(FILES "${_winamp_classic_source_dir}/${_asset}"
+                        DESTINATION "Winamp.app/Contents/Resources/classic")
+            endif()
         endforeach()
         target_compile_definitions(winamp_native_player PRIVATE
             WINAMP_CLASSIC_DEFAULT_SKIN_DIR="${_winamp_classic_build_dir}"
@@ -194,6 +198,7 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
         if(APPLE)
             set_target_properties(winamp_native_player PROPERTIES
                 MACOSX_BUNDLE TRUE
+                OUTPUT_NAME "Winamp"
                 MACOSX_BUNDLE_BUNDLE_NAME "Winamp"
                 MACOSX_BUNDLE_GUI_IDENTIFIER "org.nullsoft.winamp"
             )
