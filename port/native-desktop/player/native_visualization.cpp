@@ -103,6 +103,10 @@ void NativeVisualization::decay()
         value *= 0.78f;
     for (size_t i = 0; i < m_state.peaks.size(); ++i)
         m_state.peaks[i] = std::max(m_state.spectrum[i], m_state.peaks[i] * 0.94f);
+    for (size_t i = 0; i < m_state.classicSpectrum.size(); ++i) {
+        m_state.classicSpectrum[i] *= 0.78f;
+        m_state.classicPeaks[i] = std::max(m_state.classicSpectrum[i], m_state.classicPeaks[i] * 0.94f);
+    }
     m_state.vuLeft *= 0.88f;
     m_state.vuRight *= 0.88f;
     m_state.audioLevel = std::max(m_state.vuLeft, m_state.vuRight);
@@ -166,5 +170,21 @@ void NativeVisualization::analyze(const std::vector<int16_t> &samples, int chann
         const float level = clampUnit(magnitude);
         m_state.spectrum[static_cast<size_t>(band)] = level;
         m_state.peaks[static_cast<size_t>(band)] = std::max(level, m_state.peaks[static_cast<size_t>(band)] * 0.94f);
+    }
+
+    // Match classic_vis.cpp's 75-column, 12-tone logarithmic frequency warp.
+    const double classicScale = 255.0 / std::pow(2.0, 75.0 / 12.0);
+    for (int band = 0; band < ClassicSpectrumBands; ++band) {
+        const double low = 1.0 + (std::pow(2.0, static_cast<double>(band) / 12.0) - 1.0) * classicScale;
+        const double high = 1.0 + (std::pow(2.0, static_cast<double>(band + 1) / 12.0) - 1.0) * classicScale;
+        const size_t first = std::clamp<size_t>(static_cast<size_t>(std::floor(low)), 1, kFftSize / 2 - 1);
+        const size_t last = std::clamp<size_t>(static_cast<size_t>(std::ceil(high)), first + 1, kFftSize / 2);
+        double magnitude = 0.0;
+        for (size_t bin = first; bin < last; ++bin)
+            magnitude = std::max(magnitude, std::abs(bins[bin]) * 2.0 / windowSum);
+        const float level = clampUnit(magnitude * 3.0);
+        const size_t index = static_cast<size_t>(band);
+        m_state.classicSpectrum[index] = level;
+        m_state.classicPeaks[index] = std::max(level, m_state.classicPeaks[index] * 0.94f);
     }
 }
