@@ -12,6 +12,9 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMainWindow>
+#include <QLibrary>
+#include <QFile>
+#include <QStringList>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QStandardPaths>
@@ -19,6 +22,7 @@
 #include <QUrl>
 
 #include <algorithm>
+#include <climits>
 #include <memory>
 #include <vector>
 
@@ -65,6 +69,7 @@ public:
             shutdown();
             return false;
         }
+        m_inputInitialized = true;
 
         m_input->outMod = m_output;
         m_input->SetInfo = &WinampNativePlayer::setInfoCallback;
@@ -147,6 +152,7 @@ public:
         if (m_input->Play(encoded.constData()) != 0)
             return false;
         m_currentRow = row;
+        m_currentPath = m_playlist[static_cast<size_t>(row)].path;
         m_isPlaying = true;
         m_isPaused = false;
         m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
