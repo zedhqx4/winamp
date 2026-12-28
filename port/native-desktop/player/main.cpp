@@ -573,6 +573,24 @@ public:
         return QString::fromLocal8Bit(plugin.description());
     }
 
+    void unloadGeneralPlugin()
+    {
+        if (m_generalPlugins.empty())
+            return;
+        QStringList choices;
+        for (const auto &entry : m_generalPlugins)
+            choices.append(QStringLiteral("%1 — %2").arg(QFileInfo(entry.path).fileName()).arg(generalPluginDescription(*entry.plugin)));
+        bool accepted = false;
+        const QString selected = QInputDialog::getItem(this, QStringLiteral("Unload General Plugin"),
+            QStringLiteral("Select plugin:"), choices, 0, false, &accepted);
+        if (!accepted)
+            return;
+        const int index = choices.indexOf(selected);
+        if (index < 0 || index >= static_cast<int>(m_generalPlugins.size()))
+            return;
+        m_generalPlugins[static_cast<size_t>(index)].plugin->unload();
+        m_generalPlugins.erase(m_generalPlugins.begin() + index);
+    }
     void configureGeneralPlugin()
     {
         if (m_generalPlugins.empty())
@@ -1193,7 +1211,9 @@ public:
         disableDsp->setEnabled(m_dspPlugin.isActive());
         QAction *loadGeneral = menu.addAction(QStringLiteral("Load Native General Plugin..."));
         QAction *configureGeneral = menu.addAction(QStringLiteral("Configure Native General Plugin..."));
+        QAction *unloadGeneral = menu.addAction(QStringLiteral("Unload Native General Plugin..."));
         configureGeneral->setEnabled(!m_generalPlugins.empty());
+        unloadGeneral->setEnabled(!m_generalPlugins.empty());
         QAction *exit = menu.addAction(QStringLiteral("Exit Winamp"));
         QAction *chosen = menu.exec((embedder ? embedder : this)->mapToGlobal(QPoint(8, 18)));
         if (chosen == rescan) restartLibraryScan();
@@ -1206,6 +1226,7 @@ public:
         else if (chosen == disableDsp) loadDspPlugin(QString(), 0, nullptr);
         else if (chosen == loadGeneral) chooseGeneralPlugin();
         else if (chosen == configureGeneral) configureGeneralPlugin();
+        else if (chosen == unloadGeneral) unloadGeneralPlugin();
         else if (chosen == exit) close();
         return true;
     }
