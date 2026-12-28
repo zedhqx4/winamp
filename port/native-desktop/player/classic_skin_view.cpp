@@ -6,6 +6,7 @@
 #include <archive_entry.h>
 
 #include <QByteArray>
+#include <QBuffer>
 #include <QFile>
 #include <QImageReader>
 #include <QMouseEvent>
@@ -28,6 +29,9 @@ constexpr int kClassicWidth = 275;
 constexpr int kClassicHeight = 116;
 constexpr la_int64_t kMaxSkinEntryBytes = 16 * 1024 * 1024;
 constexpr la_int64_t kMaxSkinTotalBytes = 64 * 1024 * 1024;
+constexpr qint64 kMaxImagePixels = 16LL * 1024 * 1024;
+constexpr qint64 kMaxSkinPixels = 32LL * 1024 * 1024;
+constexpr int kMaxImageDimension = 8192;
 
 QRect sourceRect(int x, int y, int width, int height)
 {
@@ -109,6 +113,7 @@ bool ClassicSkinView::loadWsz(const QString &path, QString *error)
     }
 
     la_int64_t totalBytes = 0;
+    qint64 totalPixels = 0;
     struct archive_entry *entry = nullptr;
     int status = ARCHIVE_OK;
     while ((status = archive_read_next_header(reader, &entry)) == ARCHIVE_OK) {
@@ -137,10 +142,23 @@ bool ClassicSkinView::loadWsz(const QString &path, QString *error)
         if (!valid)
             continue;
 
-        QImage image;
-        if (image.loadFromData(bytes) && !image.isNull()) {
+        QBuffer buffer(&bytes);
+        if (!buffer.open(QIODevice::ReadOnly))
+            continue;
+        QImageReader imageReader(&buffer);
+        imageReader.setDecideFormatFromContent(true);
+        const QSize dimensions = imageReader.size();
+        if (!dimensions.isValid() || dimensions.width() <= 0 || dimensions.height() <= 0
+            || dimensions.width() > kMaxImageDimension || dimensions.height() > kMaxImageDimension)
+            continue;
+        const qint64 pixels = static_cast<qint64>(dimensions.width()) * dimensions.height();
+        if (pixels > kMaxImagePixels || totalPixels > kMaxSkinPixels - pixels)
+            continue;
+        const QImage image = imageReader.read();
+        if (!image.isNull()) {
             m_images.insert(name, image.convertToFormat(QImage::Format_ARGB32));
             totalBytes += bytes.size();
+            totalPixels += pixels;
         }
     }
 
