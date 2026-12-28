@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QDir>
 #include <QMainWindow>
 #include <QLibrary>
 #include <QFile>
@@ -110,6 +111,22 @@ public:
 
     bool loadSkin(const QString &path, QString *error)
     {
+        if (path.isEmpty()) {
+            const QString defaultDirectory = defaultClassicSkinDirectory();
+            auto *view = new ClassicSkinView(this);
+            if (defaultDirectory.isEmpty() || !view->loadDefaultSkin(defaultDirectory, error)) {
+                delete view;
+                if (error && error->isEmpty())
+                    *error = QStringLiteral("The original Winamp classic skin assets could not be located.");
+                return false;
+            }
+            view->setAuxiliaryCallbacks([this] { showEqualizer(); }, [this] { showPlaylist(); });
+            m_classicView = view;
+            setCentralWidget(view);
+            resize(view->sizeHint());
+            setWindowTitle(QStringLiteral("Winamp"));
+            return true;
+        }
         const QString suffix = QFileInfo(path).suffix();
         if (suffix.compare(QStringLiteral("wsz"), Qt::CaseInsensitive) == 0
             || suffix.compare(QStringLiteral("zip"), Qt::CaseInsensitive) == 0) {
@@ -569,6 +586,22 @@ private:
     static void WINAMP_PLUGIN_CALL saPcmCallback(void *, int, int, int) {}
     static void WINAMP_PLUGIN_CALL vsaPcmCallback(void *, int, int, int) {}
 
+    QString defaultClassicSkinDirectory() const
+    {
+        QStringList candidates;
+#ifdef WINAMP_CLASSIC_DEFAULT_SKIN_DIR
+        candidates << QString::fromLocal8Bit(WINAMP_CLASSIC_DEFAULT_SKIN_DIR);
+#endif
+        const QString appDir = QCoreApplication::applicationDirPath();
+        candidates << QDir(appDir).absoluteFilePath(QStringLiteral("../share/winamp/classic"))
+                   << QDir(appDir).absoluteFilePath(QStringLiteral("../Resources/classic"))
+                   << QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + QStringLiteral("/classic");
+        for (const QString &candidate : candidates) {
+            if (QFileInfo::exists(QDir(candidate).filePath(QStringLiteral("MAIN.BMP"))))
+                return candidate;
+        }
+        return {};
+    }
     QStringList pluginDirectories() const
     {
         QStringList dirs;
@@ -693,13 +726,8 @@ int main(int argc, char **argv)
     }
 
     QString skinPath = parser.value(skinOption);
-    if (skinPath.isEmpty()) {
-        skinPath = QFileDialog::getOpenFileName(nullptr, QStringLiteral("Select a Winamp skin"),
-            QStandardPaths::writableLocation(QStandardPaths::HomeLocation),
-            QStringLiteral("Winamp skins (*.wsz *.wal *.zip);;All files (*)"));
-    }
     if (skinPath.isEmpty())
-        return 0;
+        skinPath = qEnvironmentVariable("WINAMP_SKIN");
     if (!player.loadSkin(skinPath, &error)) {
         QMessageBox::critical(nullptr, QStringLiteral("Skin load failed"), error);
         return 1;
