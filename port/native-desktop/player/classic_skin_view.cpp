@@ -127,25 +127,25 @@ bool ClassicSkinView::loadWsz(const QString &path, QString *error)
 
         QByteArray bytes;
         bytes.reserve(static_cast<qsizetype>(declaredSize));
-        std::array<char, 32 * 1024> buffer = {};
+        std::array<char, 32 * 1024> chunkBuffer = {};
         la_ssize_t count = 0;
         bool valid = true;
-        while ((count = archive_read_data(reader, buffer.data(), buffer.size())) > 0) {
+        while ((count = archive_read_data(reader, chunkBuffer.data(), chunkBuffer.size())) > 0) {
             if (bytes.size() > kMaxSkinEntryBytes - count) {
                 valid = false;
                 break;
             }
-            bytes.append(buffer.data(), static_cast<qsizetype>(count));
+            bytes.append(chunkBuffer.data(), static_cast<qsizetype>(count));
         }
         if (count < 0)
             valid = false;
         if (!valid)
             continue;
 
-        QBuffer buffer(&bytes);
-        if (!buffer.open(QIODevice::ReadOnly))
+        QBuffer imageBuffer(&bytes);
+        if (!imageBuffer.open(QIODevice::ReadOnly))
             continue;
-        QImageReader imageReader(&buffer);
+        QImageReader imageReader(&imageBuffer);
         imageReader.setDecideFormatFromContent(true);
         const QSize dimensions = imageReader.size();
         if (!dimensions.isValid() || dimensions.width() <= 0 || dimensions.height() <= 0

@@ -558,25 +558,25 @@ public:
     }
     void installPlaybackShortcuts()
     {
-        const auto bind = [this](int key, std::function<void()> action) {
-            auto *shortcut = new QShortcut(QKeySequence(key), this);
+        const auto bind = [this](const QKeySequence &sequence, std::function<void()> action) {
+            auto *shortcut = new QShortcut(sequence, this);
             shortcut->setContext(Qt::WindowShortcut);
             connect(shortcut, &QShortcut::activated, this, std::move(action));
         };
-        bind(Qt::Key_Z, [this] { prev(); });
-        bind(Qt::Key_X, [this] { play(); });
-        bind(Qt::Key_C, [this] { pause(); });
-        bind(Qt::Key_V, [this] { stop(); });
-        bind(Qt::Key_B, [this] { next(); });
-        bind(Qt::Key_Space, [this] { pause(); });
-        bind(Qt::CTRL | Qt::Key_O, [this] { pickFile(this); });
-        bind(Qt::CTRL | Qt::Key_S, [this] { savePlaylistDialog(); });
-        bind(Qt::Key_Left, [this] { seekMs(std::max<qint64>(0, positionMs() - 5000)); });
-        bind(Qt::Key_Right, [this] { seekMs(std::min(durationMs(), positionMs() + 5000)); });
-        bind(Qt::Key_Up, [this] { setVolume(std::min(100, m_volume + 2)); });
-        bind(Qt::Key_Down, [this] { setVolume(std::max(0, m_volume - 2)); });
-        bind(Qt::Key_F5, [this] { showEqualizer(); });
-        bind(Qt::Key_F6, [this] { showPlaylist(); });
+        bind(QKeySequence(Qt::Key_Z), [this] { prev(); });
+        bind(QKeySequence(Qt::Key_X), [this] { play(); });
+        bind(QKeySequence(Qt::Key_C), [this] { pause(); });
+        bind(QKeySequence(Qt::Key_V), [this] { stop(); });
+        bind(QKeySequence(Qt::Key_B), [this] { next(); });
+        bind(QKeySequence(Qt::Key_Space), [this] { pause(); });
+        bind(QKeySequence(Qt::CTRL | Qt::Key_O), [this] { pickFile(this); });
+        bind(QKeySequence(Qt::CTRL | Qt::Key_S), [this] { savePlaylistDialog(); });
+        bind(QKeySequence(Qt::Key_Left), [this] { seekMs(std::max<qint64>(0, positionMs() - 5000)); });
+        bind(QKeySequence(Qt::Key_Right), [this] { seekMs(std::min(durationMs(), positionMs() + 5000)); });
+        bind(QKeySequence(Qt::Key_Up), [this] { setVolume(std::min(100, m_volume + 2)); });
+        bind(QKeySequence(Qt::Key_Down), [this] { setVolume(std::max(0, m_volume - 2)); });
+        bind(QKeySequence(Qt::Key_F5), [this] { showEqualizer(); });
+        bind(QKeySequence(Qt::Key_F6), [this] { showPlaylist(); });
     }
 
 protected:
@@ -862,7 +862,7 @@ public:
         }
         QList<MlArtistRow> result;
         for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
-            result.append(MlArtistRow{it.value().label, it.value().albums.size(), it.value().tracks});
+            result.append(MlArtistRow{it.value().label, static_cast<int>(it.value().albums.size()), it.value().tracks});
         std::sort(result.begin(), result.end(), [](const MlArtistRow &a, const MlArtistRow &b) {
             return QString::compare(a.name, b.name, Qt::CaseInsensitive) < 0;
         });
@@ -928,7 +928,7 @@ public:
         }
         QList<MlFilterRow> result;
         for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
-            result.append(MlFilterRow{labels.value(it.key()), it.value().size()});
+            result.append(MlFilterRow{labels.value(it.key()), static_cast<int>(it.value().size())});
         return result;
     }
 
