@@ -12,6 +12,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QShortcut>
+#include <QRandomGenerator>
 #include <QSettings>
 #include <QSaveFile>
 #include <QTextStream>
@@ -140,6 +141,10 @@ public:
                 return false;
             }
             view->setAuxiliaryCallbacks([this] { showEqualizer(); }, [this] { showPlaylist(); });
+            view->setPlaybackOptionCallbacks(
+                [this] { return m_shuffle; }, [this] { return m_repeat; },
+                [this] { m_shuffle = !m_shuffle; if (m_classicView) m_classicView->update(); },
+                [this] { m_repeat = !m_repeat; if (m_classicView) m_classicView->update(); });
             m_classicView = view;
             setCentralWidget(view);
             resize(view->sizeHint());
@@ -158,6 +163,10 @@ public:
             view->setAuxiliaryCallbacks(
                 [this] { showEqualizer(); },
                 [this] { showPlaylist(); });
+            view->setPlaybackOptionCallbacks(
+                [this] { return m_shuffle; }, [this] { return m_repeat; },
+                [this] { m_shuffle = !m_shuffle; if (m_classicView) m_classicView->update(); },
+                [this] { m_repeat = !m_repeat; if (m_classicView) m_classicView->update(); });
             m_classicView = view;
             setCentralWidget(view);
             resize(view->sizeHint());
@@ -387,16 +396,32 @@ public:
 
     void next() override
     {
-        if (m_playlist.empty()) return;
-        const int nextRow = (m_currentRow + 1) % static_cast<int>(m_playlist.size());
+        const int count = static_cast<int>(m_playlist.size());
+        if (count == 0) return;
+        int nextRow = m_currentRow + 1;
+        if (m_shuffle && count > 1) {
+            nextRow = QRandomGenerator::global()->bounded(count - 1);
+            if (nextRow >= m_currentRow) ++nextRow;
+        } else if (nextRow >= count) {
+            if (m_repeat) nextRow = 0;
+            else { stop(); return; }
+        }
         playRow(nextRow);
     }
 
     void prev() override
     {
-        if (m_playlist.empty()) return;
-        const int previousRow = m_currentRow <= 0
-            ? static_cast<int>(m_playlist.size()) - 1 : m_currentRow - 1;
+        const int count = static_cast<int>(m_playlist.size());
+        if (count == 0) return;
+        if (positionMs() > 3000) { seekMs(0); return; }
+        int previousRow = m_currentRow - 1;
+        if (m_shuffle && count > 1) {
+            previousRow = QRandomGenerator::global()->bounded(count - 1);
+            if (previousRow >= m_currentRow) ++previousRow;
+        } else if (previousRow < 0) {
+            if (m_repeat) previousRow = count - 1;
+            else { seekMs(0); return; }
+        }
         playRow(previousRow);
     }
 
@@ -437,6 +462,8 @@ public:
     {
         QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Nullsoft"), QStringLiteral("Winamp"));
         m_volume = std::clamp(settings.value(QStringLiteral("audio/volume"), 100).toInt(), 0, 100);
+        m_shuffle = settings.value(QStringLiteral("playback/shuffle"), false).toBool();
+        m_repeat = settings.value(QStringLiteral("playback/repeat"), false).toBool();
         m_pan = std::clamp(settings.value(QStringLiteral("audio/pan"), 0).toInt(), -128, 128);
         m_eqEnabled.store(settings.value(QStringLiteral("equalizer/enabled"), false).toBool(), std::memory_order_relaxed);
         for (int band = 0; band <= 10; ++band) {
@@ -467,6 +494,8 @@ public:
     {
         QSettings settings(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Nullsoft"), QStringLiteral("Winamp"));
         settings.setValue(QStringLiteral("audio/volume"), m_volume);
+        settings.setValue(QStringLiteral("playback/shuffle"), m_shuffle);
+        settings.setValue(QStringLiteral("playback/repeat"), m_repeat);
         settings.setValue(QStringLiteral("audio/pan"), m_pan);
         settings.setValue(QStringLiteral("equalizer/enabled"), m_eqEnabled.load(std::memory_order_relaxed));
         for (int band = 0; band <= 10; ++band)
@@ -868,6 +897,9 @@ private:
         QMetaObject::invokeMethod(self, [self] {
             self->m_isPlaying = false;
             self->m_isPaused = false;
+            if (self->m_repeat) { self->playRow(self->m_currentRow); return; }
+            if (self->m_shuffle || self->m_currentRow + 1 < static_cast<int>(self->m_playlist.size()))
+                self->next();
             if (QWidget *view = self->m_skin.widget()) view->update();
         }, Qt::QueuedConnection);
     }
@@ -995,6 +1027,8 @@ private:
     bool m_isPlaying = false;
     bool m_isPaused = false;
     int m_volume = 100;
+    bool m_shuffle = false;
+    bool m_repeat = false;
     int m_pan = 0;
     std::atomic<bool> m_eqEnabled{false};
     std::atomic<bool> m_eqResetPending{true};
