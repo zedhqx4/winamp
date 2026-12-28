@@ -309,9 +309,6 @@ public:
         PlayStat &playStat = m_playStats[m_currentPath];
         ++playStat.count;
         playStat.lastPlayedMs = QDateTime::currentMSecsSinceEpoch();
-        PlayStat &playStat = m_playStats[m_currentPath];
-        ++playStat.count;
-        playStat.lastPlayedMs = QDateTime::currentMSecsSinceEpoch();
         m_isPlaying = true;
         m_isPaused = false;
         m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
