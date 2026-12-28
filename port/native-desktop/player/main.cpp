@@ -22,6 +22,7 @@
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QPointer>
+#include <QHash>
 #include <QTimer>
 #include <QUrl>
 
@@ -41,6 +42,7 @@ public:
         QString path;
         QString title;
         qint64 durationMs = 0;
+        QHash<QString, QString> metadata;
     };
 
     explicit WinampNativePlayer(QWidget *parent = nullptr)
@@ -219,6 +221,16 @@ public:
         Track track;
         track.path = QFileInfo(path).absoluteFilePath();
         track.title = QString::fromUtf8(title).trimmed();
+        if (m_getMetadata) {
+            static const char *fields[] = {"title", "artist", "album", "genre", "date", "track", "comment", "composer", "performer", "copyright", "software", "license"};
+            for (const char *field : fields) {
+                char value[1024] = {};
+                if (m_getMetadata(encoded.constData(), field, value, sizeof(value)) == 1 && value[0])
+                    track.metadata.insert(QString::fromLatin1(field), QString::fromUtf8(value).trimmed());
+            }
+        }
+        if (track.title.isEmpty())
+            track.title = track.metadata.value(QStringLiteral("title"));
         if (track.title.isEmpty())
             track.title = QFileInfo(path).fileName();
         track.durationMs = duration;
@@ -251,7 +263,9 @@ public:
         m_isPlaying = true;
         m_isPaused = false;
         m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
-        m_durationMs = m_playlist[static_cast<size_t>(row)].durationMs;
+        m_currentMetadata = m_playlist[static_cast<size_t>(row)].metadata;
+        m_currentDuration = m_playlist[static_cast<size_t>(row)].durationMs;
+        m_durationMs = m_currentDuration;
         return true;
     }
 
@@ -273,6 +287,7 @@ public:
         m_input = nullptr;
         m_output = nullptr;
         m_setHostCallbacks = nullptr;
+        m_getMetadata = nullptr;
         if (m_inputHandle) {
             winamp_native_module_close(m_inputHandle);
             m_inputHandle = nullptr;
@@ -302,10 +317,12 @@ public:
 
     QString playItemMetaData(const QString &field) const override
     {
-        if (field.compare(QStringLiteral("title"), Qt::CaseInsensitive) == 0)
-            return m_currentTitle;
-        if (field.compare(QStringLiteral("filename"), Qt::CaseInsensitive) == 0)
-            return m_currentPath;
+        const QString key = field.trimmed().toLower();
+        if (key == QStringLiteral("title")) return m_currentTitle;
+        if (key == QStringLiteral("filename") || key == QStringLiteral("file")) return m_currentPath;
+        if (key == QStringLiteral("duration")) return QString::number(m_currentDuration);
+        const auto it = m_currentMetadata.constFind(key);
+        if (it != m_currentMetadata.constEnd()) return it.value();
         return {};
     }
 
@@ -430,6 +447,8 @@ public:
         if (removedCurrent) {
             m_currentTitle.clear();
             m_currentPath.clear();
+            m_currentMetadata.clear();
+            m_currentDuration = 0;
             m_durationMs = 0;
             m_isPlaying = false;
             m_isPaused = false;
@@ -472,6 +491,7 @@ private:
     using GetInputModule = In_Module *(WINAMP_PLUGIN_CALL *)(void);
     using GetOutputModule = Out_Module *(WINAMP_PLUGIN_CALL *)(void);
     using SetHostCallbacks = int (WINAMP_PLUGIN_CALL *)(const winamp_native_host_callbacks_v1 *);
+    using GetMetadata = int (WINAMP_PLUGIN_CALL *)(const char *, const char *, char *, size_t);
 
     static WinampNativePlayer *s_callbackTarget;
 
@@ -654,7 +674,8 @@ private:
         auto getOutput = reinterpret_cast<GetOutputModule>(winamp_native_module_symbol(m_outputHandle, "winampGetOutModule", loaderError, sizeof(loaderError)));
         auto getInput = reinterpret_cast<GetInputModule>(winamp_native_module_symbol(m_inputHandle, "winampGetInModule2", loaderError, sizeof(loaderError)));
         m_setHostCallbacks = reinterpret_cast<SetHostCallbacks>(winamp_native_module_symbol(m_inputHandle, "winampNativeSetHostCallbacksV1", loaderError, sizeof(loaderError)));
-        if (!getOutput || !getInput || !m_setHostCallbacks) {
+        m_getMetadata = reinterpret_cast<GetMetadata>(winamp_native_module_symbol(m_inputHandle, "winampNativeGetMetadataV1", loaderError, sizeof(loaderError)));
+        if (!getOutput || !getInput || !m_setHostCallbacks || !m_getMetadata) {
             if (error) *error = QString::fromLocal8Bit(loaderError[0] ? loaderError : "Native plugins have an incomplete Winamp ABI.");
             return false;
         }
@@ -680,6 +701,7 @@ private:
     In_Module *m_input = nullptr;
     Out_Module *m_output = nullptr;
     SetHostCallbacks m_setHostCallbacks = nullptr;
+    GetMetadata m_getMetadata = nullptr;
     std::vector<Track> m_playlist;
     int m_currentRow = -1;
     bool m_inputInitialized = false;
@@ -698,6 +720,8 @@ private:
     qint64 m_durationMs = 0;
     QString m_currentTitle;
     QString m_currentPath;
+    QHash<QString, QString> m_currentMetadata;
+    qint64 m_currentDuration = 0;
 };
 
 WinampNativePlayer *WinampNativePlayer::s_callbackTarget = nullptr;
