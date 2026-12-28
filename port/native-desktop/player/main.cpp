@@ -11,6 +11,11 @@
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QShortcut>
+#include <QKeySequence>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QDir>
@@ -51,6 +56,8 @@ public:
         setWindowTitle(QStringLiteral("Winamp"));
         setWindowFlags(Qt::Window | Qt::FramelessWindowHint);
         setAttribute(Qt::WA_TranslucentBackground, true);
+        setAcceptDrops(true);
+        installPlaybackShortcuts();
         for (auto &band : m_eqBands)
             band.store(31, std::memory_order_relaxed);
         m_refreshTimer.setInterval(40);
@@ -402,6 +409,64 @@ public:
         return QUrl::fromLocalFile(path);
     }
 
+    void installPlaybackShortcuts()
+    {
+        const auto bind = [this](int key, std::function<void()> action) {
+            auto *shortcut = new QShortcut(QKeySequence(key), this);
+            shortcut->setContext(Qt::WindowShortcut);
+            connect(shortcut, &QShortcut::activated, this, std::move(action));
+        };
+        bind(Qt::Key_Z, [this] { prev(); });
+        bind(Qt::Key_X, [this] { play(); });
+        bind(Qt::Key_C, [this] { pause(); });
+        bind(Qt::Key_V, [this] { stop(); });
+        bind(Qt::Key_B, [this] { next(); });
+        bind(Qt::Key_Space, [this] { pause(); });
+        bind(Qt::CTRL | Qt::Key_O, [this] { pickFile(this); });
+        bind(Qt::Key_Left, [this] { seekMs(std::max<qint64>(0, positionMs() - 5000)); });
+        bind(Qt::Key_Right, [this] { seekMs(std::min(durationMs(), positionMs() + 5000)); });
+        bind(Qt::Key_Up, [this] { setVolume(std::min(100, m_volume + 2)); });
+        bind(Qt::Key_Down, [this] { setVolume(std::max(0, m_volume - 2)); });
+        bind(Qt::Key_F5, [this] { showEqualizer(); });
+        bind(Qt::Key_F6, [this] { showPlaylist(); });
+    }
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override
+    {
+        if (event->mimeData() && event->mimeData()->hasUrls()) {
+            event->acceptProposedAction();
+            return;
+        }
+        QMainWindow::dragEnterEvent(event);
+    }
+
+    void dropEvent(QDropEvent *event) override
+    {
+        if (!event->mimeData() || !event->mimeData()->hasUrls()) {
+            QMainWindow::dropEvent(event);
+            return;
+        }
+        QStringList audioFiles;
+        for (const QUrl &url : event->mimeData()->urls()) {
+            if (!url.isLocalFile()) continue;
+            const QString path = url.toLocalFile();
+            const QString suffix = QFileInfo(path).suffix().toLower();
+            if (suffix == QStringLiteral("wsz") || suffix == QStringLiteral("wal") || suffix == QStringLiteral("zip")) {
+                QString error;
+                if (!loadSkin(path, &error))
+                    QMessageBox::warning(this, QStringLiteral("Skin load failed"), error);
+            } else {
+                audioFiles.append(path);
+            }
+        }
+        const int previousCount = playlistRowCount();
+        addTracks(audioFiles);
+        if (previousCount == 0 && playlistRowCount() > 0)
+            playRow(0);
+        if (m_playlistView) m_playlistView->update();
+        event->acceptProposedAction();
+    }
     void showEqualizer()
     {
         if (!m_classicView) return;
