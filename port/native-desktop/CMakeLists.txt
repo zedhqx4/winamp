@@ -217,6 +217,11 @@ if(WINAMP_BUILD_NATIVE_PLAYER)
                 MACOSX_BUNDLE_BUNDLE_NAME "Winamp"
                 MACOSX_BUNDLE_GUI_IDENTIFIER "org.nullsoft.winamp"
             )
+            # The headless player tests and installed app resolve native modules
+            # relative to Contents/MacOS and Contents/Frameworks respectively.
+            set_target_properties(in_sndfile out_sdl3 PROPERTIES
+                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/Winamp.app/Contents/Frameworks/winamp/plugins"
+            )
         endif()
         add_dependencies(winamp_native_player in_sndfile out_sdl3)
         install(TARGETS winamp_native_player
