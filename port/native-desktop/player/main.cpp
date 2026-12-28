@@ -4,6 +4,7 @@
 #include "native_plugin_host.h"
 #include "classic_skin_view.h"
 #include "classic_auxiliary_views.h"
+#include "native_media_library.h"
 
 #include <qtWasabi/Host.h>
 #include <qtWasabi/Skin.h>
@@ -20,6 +21,15 @@
 #include <QRegularExpression>
 #include <QXmlStreamReader>
 #include <QMap>
+#include <QSet>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QMenu>
 #include <QKeySequence>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -124,6 +134,7 @@ public:
 
         s_callbackTarget = this;
         restorePlaylist();
+        restartLibraryScan();
         m_refreshTimer.start();
         return true;
     }
@@ -264,6 +275,8 @@ public:
             track.title = QFileInfo(path).fileName();
         track.durationMs = duration;
         m_playlist.push_back(std::move(track));
+        if (m_playlistView) m_playlistView->update();
+        if (m_classicView) m_classicView->update();
         if (m_currentRow < 0)
             m_currentRow = 0;
         return true;
@@ -291,6 +304,9 @@ public:
         m_output->SetPan(m_pan);
         m_currentRow = row;
         m_currentPath = m_playlist[static_cast<size_t>(row)].path;
+        PlayStat &playStat = m_playStats[m_currentPath];
+        ++playStat.count;
+        playStat.lastPlayedMs = QDateTime::currentMSecsSinceEpoch();
         m_isPlaying = true;
         m_isPaused = false;
         m_currentTitle = m_playlist[static_cast<size_t>(row)].title;
@@ -303,6 +319,7 @@ public:
     void shutdown()
     {
         m_refreshTimer.stop();
+        m_library.stop();
         if (!m_preferencesSaved) { savePreferences(); m_preferencesSaved = true; }
         if (m_input && m_inputInitialized) {
             m_input->Stop();
@@ -799,6 +816,190 @@ public:
         for (const QString &path : paths) addTrack(path);
         if (!enqueueOnly && !paths.isEmpty())
             playRow(std::clamp(firstNew + startRow, 0, static_cast<int>(m_playlist.size()) - 1));
+    }
+
+    QList<MlArtistRow> mlArtists() const override
+    {
+        struct ArtistAggregate { QString label; QSet<QString> albums; int tracks = 0; };
+        QMap<QString, ArtistAggregate> grouped;
+        for (const NativeMediaLibrary::Track &track : m_library.tracks()) {
+            const QString key = track.artist.toCaseFolded();
+            auto &entry = grouped[key];
+            if (entry.label.isEmpty()) entry.label = track.artist;
+            entry.albums.insert(track.album.toCaseFolded());
+            ++entry.tracks;
+        }
+        QList<MlArtistRow> result;
+        for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
+            result.append(MlArtistRow{it.value().label, it.value().albums.size(), it.value().tracks});
+        std::sort(result.begin(), result.end(), [](const MlArtistRow &a, const MlArtistRow &b) {
+            return QString::compare(a.name, b.name, Qt::CaseInsensitive) < 0;
+        });
+        return result;
+    }
+
+    QList<MlAlbumRow> mlAlbums(const QString &artist) const override
+    {
+        struct AlbumAggregate { QString label; int year = 0; int count = 0; };
+        QMap<QString, AlbumAggregate> grouped;
+        for (const NativeMediaLibrary::Track &track : m_library.tracks()) {
+            if (!artist.isEmpty() && QString::compare(track.artist, artist, Qt::CaseInsensitive) != 0)
+                continue;
+            const QString key = track.album.toCaseFolded();
+            auto &entry = grouped[key];
+            if (entry.label.isEmpty()) entry.label = track.album;
+            if (entry.year == 0) entry.year = track.year;
+            ++entry.count;
+        }
+        QList<MlAlbumRow> result;
+        for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
+            result.append(MlAlbumRow{it.value().label, it.value().year, it.value().count});
+        std::sort(result.begin(), result.end(), [](const MlAlbumRow &a, const MlAlbumRow &b) {
+            return QString::compare(a.name, b.name, Qt::CaseInsensitive) < 0;
+        });
+        return result;
+    }
+
+    QList<MlTrackRow> mlTracks(const QString &artist, const QString &album) const override
+    {
+        QList<MlTrackRow> result;
+        for (const NativeMediaLibrary::Track &track : m_library.tracks()) {
+            if (!artist.isEmpty() && QString::compare(track.artist, artist, Qt::CaseInsensitive) != 0) continue;
+            if (!album.isEmpty() && QString::compare(track.album, album, Qt::CaseInsensitive) != 0) continue;
+            result.append(toMlTrackRow(track));
+        }
+        return result;
+    }
+
+    int mlTotalTracks() const override { return m_library.trackCount(); }
+
+    QList<MlFilterRow> mlFilterValues(const QString &field, const QString &countField,
+                                      const QList<QPair<QString, QString>> &equals) const override
+    {
+        const auto valueFor = [](const NativeMediaLibrary::Track &track, const QString &name) {
+            const QString key = name.trimmed().toLower();
+            if (key == QStringLiteral("artist") || key == QStringLiteral("albumartist")) return track.artist;
+            if (key == QStringLiteral("album")) return track.album;
+            if (key == QStringLiteral("genre")) return track.genre;
+            if (key == QStringLiteral("year")) return track.year > 0 ? QString::number(track.year) : QString();
+            if (key == QStringLiteral("title")) return track.title;
+            return QString();
+        };
+        QMap<QString, QSet<QString>> grouped;
+        QMap<QString, QString> labels;
+        for (const auto &track : m_library.query(equals)) {
+            const QString value = valueFor(track, field);
+            if (value.isEmpty()) continue;
+            const QString key = value.toCaseFolded();
+            labels.insert(key, value);
+            const QString countValue = countField.isEmpty() ? track.path : valueFor(track, countField);
+            grouped[key].insert(countValue.isEmpty() ? track.path : countValue.toCaseFolded());
+        }
+        QList<MlFilterRow> result;
+        for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
+            result.append(MlFilterRow{labels.value(it.key()), it.value().size()});
+        return result;
+    }
+
+    QList<MlTrackRow> mlTracksQuery(const QList<QPair<QString, QString>> &equals, int smartView) const override
+    {
+        QList<MlTrackRow> result;
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        for (const NativeMediaLibrary::Track &track : m_library.query(equals)) {
+            const PlayStat stats = m_playStats.value(track.path);
+            bool include = false;
+            switch (smartView) {
+            case MlViewAll: include = true; break;
+            case MlViewRecentlyAdded: include = track.indexedAtMs >= now - 3LL * 24 * 60 * 60 * 1000; break;
+            case MlViewMostPlayed: include = stats.count > 0; break;
+            case MlViewRecentlyPlayed: include = stats.lastPlayedMs >= now - 14LL * 24 * 60 * 60 * 1000; break;
+            case MlViewNeverPlayed: include = stats.count == 0; break;
+            case MlViewVideo:
+            case MlViewTopRated: include = false; break;
+            default: include = false; break;
+            }
+            if (include) result.append(toMlTrackRow(track));
+        }
+        return result;
+    }
+
+    int libraryRowCount(const QString &parent) const override
+    {
+        return libraryChildren(parent).size();
+    }
+
+    QString libraryRowLabel(const QString &parent, int row) const override
+    {
+        const QStringList children = libraryChildren(parent);
+        return row >= 0 && row < children.size() ? QFileInfo(children.at(row)).fileName() : QString();
+    }
+
+    QString libraryRowPath(const QString &parent, int row) const override
+    {
+        const QStringList children = libraryChildren(parent);
+        return row >= 0 && row < children.size() ? children.at(row) : QString();
+    }
+
+    bool libraryRowHasChildren(const QString &parent, int row) const override
+    {
+        const QString path = libraryRowPath(parent, row);
+        return !path.isEmpty() && QFileInfo(path).isDir() && !libraryChildren(path).isEmpty();
+    }
+
+    bool showSystemMenu(QWidget *embedder = nullptr) override
+    {
+        QMenu menu(embedder ? embedder : this);
+        QAction *rescan = menu.addAction(QStringLiteral("Rescan Media Library"));
+        QAction *folders = menu.addAction(QStringLiteral("Media Library Folders..."));
+        menu.addSeparator();
+        QAction *load = menu.addAction(QStringLiteral("Load Playlist..."));
+        QAction *save = menu.addAction(QStringLiteral("Save Playlist..."));
+        QAction *exit = menu.addAction(QStringLiteral("Exit Winamp"));
+        QAction *chosen = menu.exec((embedder ? embedder : this)->mapToGlobal(QPoint(8, 18)));
+        if (chosen == rescan) restartLibraryScan();
+        else if (chosen == folders) mlShowPreferences();
+        else if (chosen == load) loadPlaylistDialog();
+        else if (chosen == save) savePlaylistDialog();
+        else if (chosen == exit) close();
+        return true;
+    }
+
+    void mlShowPreferences() override
+    {
+        QDialog dialog(this);
+        dialog.setWindowTitle(QStringLiteral("Media Library Folders"));
+        auto *layout = new QVBoxLayout(&dialog);
+        auto *list = new QListWidget(&dialog);
+        list->addItems(m_libraryRoots);
+        layout->addWidget(list);
+        auto *buttons = new QHBoxLayout;
+        auto *add = new QPushButton(QStringLiteral("Add Folder..."), &dialog);
+        auto *remove = new QPushButton(QStringLiteral("Remove"), &dialog);
+        buttons->addWidget(add);
+        buttons->addWidget(remove);
+        buttons->addStretch();
+        layout->addLayout(buttons);
+        auto *box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+        layout->addWidget(box);
+        connect(add, &QPushButton::clicked, &dialog, [&] {
+            const QString folder = QFileDialog::getExistingDirectory(&dialog, QStringLiteral("Add Media Library Folder"),
+                QStandardPaths::writableLocation(QStandardPaths::MusicLocation));
+            if (folder.isEmpty()) return;
+            const QString canonical = QFileInfo(folder).canonicalFilePath();
+            const QString path = canonical.isEmpty() ? QFileInfo(folder).absoluteFilePath() : canonical;
+            for (int i = 0; i < list->count(); ++i)
+                if (list->item(i)->text() == path) return;
+            list->addItem(path);
+        });
+        connect(remove, &QPushButton::clicked, &dialog, [&] { delete list->takeItem(list->currentRow()); });
+        connect(box, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(box, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted) return;
+        m_libraryRoots.clear();
+        for (int i = 0; i < list->count(); ++i)
+            m_libraryRoots.append(list->item(i)->text());
+        savePreferences();
+        restartLibraryScan();
     }
 
 private:
