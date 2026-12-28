@@ -255,12 +255,20 @@ if(BUILD_TESTING)
     )
     target_include_directories(winamp_native_types_smoke PRIVATE
         "${WINAMP_SOURCE_ROOT}/Src/replicant"
-        "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
     )
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_compile_definitions(winamp_native_types_smoke PRIVATE LINUX)
-    endif()
     add_test(NAME native_foundation_types COMMAND winamp_native_types_smoke)
+
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(winamp_native_platform_types_smoke
+            tests/portable_platform_types_smoke.cpp
+        )
+        target_include_directories(winamp_native_platform_types_smoke PRIVATE
+            "${WINAMP_SOURCE_ROOT}/Src/replicant"
+            "${WINAMP_SOURCE_ROOT}/Src/Wasabi"
+        )
+        target_compile_definitions(winamp_native_platform_types_smoke PRIVATE LINUX _GNU_SOURCE)
+        add_test(NAME native_bfc_platform_types COMMAND winamp_native_platform_types_smoke)
+    endif()
     add_executable(winamp_native_core_tests
         tests/native_core_test.c
     )
