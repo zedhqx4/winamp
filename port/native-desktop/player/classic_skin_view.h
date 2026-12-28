@@ -17,6 +17,7 @@ public:
     explicit ClassicSkinView(qtWasabi::Host *host, QWidget *parent = nullptr);
 
     bool loadWsz(const QString &path, QString *error = nullptr);
+    bool loadDefaultSkin(const QString &directory, QString *error = nullptr);
     const QHash<QString, QImage> &skinBitmaps() const { return m_images; }
     QSize sizeHint() const override;
     void setAuxiliaryCallbacks(std::function<void()> showEqualizer,
