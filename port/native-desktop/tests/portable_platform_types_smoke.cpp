@@ -1,5 +1,6 @@
 #include "bfc/platform/types.h"
 #include "foundation/types.h"
+#include "foundation/guid.h"
 
 static_assert(sizeof(DWORD) == 4, "Win32-compatible DWORD must remain 32-bit");
 static_assert(sizeof(LONG) == 4, "Win32-compatible LONG must remain 32-bit");
