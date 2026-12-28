@@ -76,7 +76,6 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
-          modules: 'qtdeclarative'
           cache: true
       - name: Configure native Winamp core and SDL3 output
         run: >-
